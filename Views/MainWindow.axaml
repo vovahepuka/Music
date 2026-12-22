@@ -1,0 +1,1459 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NordicAirPlayer.ViewModels"
+        xmlns:m="using:NordicAirPlayer.Models"
+        xmlns:c="using:NordicAirPlayer.Controls"
+        xmlns:srv="using:NordicAirPlayer.Services"
+        xmlns:conv="using:NordicAirPlayer.Converters"
+        x:Class="NordicAirPlayer.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        x:Name="RootWindow"
+        Title="Music"
+        Icon="avares://NordicAirPlayer/Assets/app-icon.ico"
+        Width="1320" Height="820"
+        MinWidth="1080" MinHeight="680"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource MainGlassBrush}"
+        WindowStartupLocation="CenterScreen">
+
+  <Grid x:Name="RootDropTarget" DragDrop.AllowDrop="True">
+    <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+      <Grid ColumnDefinitions="238,*,306">
+
+        <!-- ==================== 1. LEFT FROSTED SIDEBAR ==================== -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource SidebarGlassBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="0,0,1,0"
+                Padding="16,14,16,14">
+          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+
+            <!-- Top Brand Badge + Language/Theme Quick Toggles + Drag Region -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,14"
+                  PointerPressed="OnTitleBarPointerPressed"
+                  DoubleTapped="OnTitleBarDoubleTapped">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Width="24" Height="24" CornerRadius="7">
+                  <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                      <GradientStop Color="#5AB8FF" Offset="0"/>
+                      <GradientStop Color="#1877F2" Offset="1"/>
+                    </LinearGradientBrush>
+                  </Border.Background>
+                  <PathIcon Data="{StaticResource IconAudioLab}" Width="13" Height="13" Foreground="White"/>
+                </Border>
+                <TextBlock Text="Music" FontSize="14.5" FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Border Grid.Column="1" Background="Transparent" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                <Button Classes="glassPill" Padding="9,4" FontSize="11"
+                        Content="{Binding LanguageBadge}"
+                        Command="{Binding ToggleLanguageCommand}" />
+                <Button Classes="glassPill" Padding="7,4"
+                        Command="{Binding ToggleThemeCommand}">
+                  <Panel>
+                    <PathIcon Data="{StaticResource IconMoon}" Width="13" Height="13" IsVisible="{Binding !IsDarkTheme}"/>
+                    <PathIcon Data="{StaticResource IconSun}" Width="13" Height="13" IsVisible="{Binding IsDarkTheme}"/>
+                  </Panel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- Sidebar Search -->
+            <TextBox Grid.Row="1"
+                     Classes="searchBox"
+                     Margin="0,0,0,10"
+                     Watermark="{Binding Loc[Search]}"
+                     Text="{Binding SearchQuery, Mode=TwoWay}">
+              <TextBox.InnerLeftContent>
+                <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="9,0,0,0"
+                          Foreground="{DynamicResource MutedTextBrush}"/>
+              </TextBox.InnerLeftContent>
+            </TextBox>
+
+            <!-- Prominent Primary Add Music CTA -->
+            <Button Grid.Row="2" Classes="primaryAction" Margin="0,0,0,14" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconMusicPlus}" Width="15" Height="15" Foreground="White"/>
+                <TextBlock Text="{Binding Loc[AddMusicCta]}" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Spacing="4" MinWidth="245">
+                    <Button Classes="navBtn" Click="OnAddFilesClick">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                        <TextBlock Text="{Binding Loc[AddAudioFilesMenu]}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="navBtn" Click="OnAddFolderClick">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"/>
+                        <TextBlock Text="{Binding Loc[AddFolderMenu]}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="navBtn" Command="{Binding ImportUserMusicFolderCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Data="{StaticResource IconLibrary}" Width="14" Height="14"/>
+                        <TextBlock Text="{Binding Loc[ScanMyMusicMenu]}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <!-- Navigation Menu -->
+            <StackPanel Grid.Row="3" Spacing="4">
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavListenNow}"
+                      Command="{Binding NavigateCommand}" CommandParameter="ListenNow">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconListenNow}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavListenNow]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavLibrary}"
+                      Command="{Binding NavigateCommand}" CommandParameter="Library">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconLibrary}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavLibrary]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavAlbums}"
+                      Command="{Binding NavigateCommand}" CommandParameter="Albums">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconAlbums}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavAlbums]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavPlaylists}"
+                      Command="{Binding NavigateCommand}" CommandParameter="Playlists">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconPlaylists}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavPlaylists]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavAudioLab}"
+                      Command="{Binding NavigateCommand}" CommandParameter="AudioLab">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconAudioLab}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavAudioLab]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <!-- Sidebar Footer: Stats + Settings -->
+            <StackPanel Grid.Row="4" Spacing="8">
+              <Border Background="{DynamicResource CardGlassBrush}"
+                      BorderBrush="{DynamicResource CardBorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="12"
+                      Padding="11,8">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Ellipse Grid.Column="0" Width="8" Height="8" Fill="#28C840" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBlock Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center">
+                    <Run Text="{Binding AllTracks.Count}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                    <Run Text=" "/>
+                    <Run Text="{Binding Loc[TracksCountSuffix]}"/>
+                  </TextBlock>
+                  <Button Grid.Column="2" Classes="iconBtn" Padding="3"
+                          IsVisible="{Binding HasDemoTracks}"
+                          Command="{Binding ClearDemoTracksCommand}"
+                          ToolTip.Tip="{Binding Loc[ClearDemoBtn]}">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="12" Height="12"/>
+                  </Button>
+                </Grid>
+              </Border>
+
+              <Button Classes="navBtn"
+                      Classes.active="{Binding IsNavSettings}"
+                      Command="{Binding NavigateCommand}" CommandParameter="Settings">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconSettings}" Width="15" Height="15"/>
+                  <TextBlock Text="{Binding Loc[NavSettings]}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- ==================== 2. CENTER MAIN CONTENT PANE ==================== -->
+        <Border Grid.Column="1"
+                Background="{DynamicResource MainGlassBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="0,0,1,0"
+                Padding="24,18,22,18">
+          <Grid>
+
+            <!-- TAB 1: ALBUMS (CLEAN FLOATING COVERS + SELECTED TRACKS) -->
+            <Grid IsVisible="{Binding IsNavAlbums}" RowDefinitions="Auto,Auto,*,Auto,168">
+              <!-- Header Row -->
+              <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,2,0,14"
+                    PointerPressed="OnTitleBarPointerPressed"
+                    DoubleTapped="OnTitleBarDoubleTapped">
+                <TextBlock Grid.Column="0" Text="{Binding Loc[NavAlbums]}"
+                           FontSize="24" FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           VerticalAlignment="Center" Margin="0,0,16,0"/>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Button Classes="glassPill" Padding="11,5"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=All}"
+                          Content="{Binding Loc[FilterAll]}"
+                          Command="{Binding SetFilterCommand}" CommandParameter="All"/>
+                  <Button Classes="glassPill" Padding="11,5"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Recent}"
+                          Content="{Binding Loc[FilterRecent]}"
+                          Command="{Binding SetFilterCommand}" CommandParameter="Recent"/>
+                  <Button Classes="glassPill" Padding="11,5"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Favorites}"
+                          Content="{Binding Loc[FilterFavorites]}"
+                          Command="{Binding SetFilterCommand}" CommandParameter="Favorites"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBox Classes="searchBox" Width="130" Padding="8,6"
+                           Watermark="{Binding Loc[Search]}"
+                           Text="{Binding SearchQuery, Mode=TwoWay}"/>
+                  <Button Classes="glassPill" Padding="10,5" Click="OnAddFilesClick">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12"/>
+                      <TextBlock Text="{Binding Loc[AddFiles]}"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="glassPill" Padding="10,5" Click="OnAddFolderClick">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12"/>
+                      <TextBlock Text="{Binding Loc[AddFolder]}"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+
+              <!-- Subtle Demo Hint Banner (1-click remove) -->
+              <Border Grid.Row="1" IsVisible="{Binding HasDemoTracks}"
+                      Background="{DynamicResource AccentSoftBrush}"
+                      CornerRadius="10" Padding="12,7" Margin="0,0,0,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="{Binding Loc[DemoBannerText]}" FontSize="12"
+                             Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis"/>
+                  <Button Grid.Column="1" Classes="glassPill" Padding="9,3" FontSize="11"
+                          Content="{Binding Loc[ClearDemoBtn]}"
+                          Command="{Binding ClearDemoTracksCommand}"/>
+                </Grid>
+              </Border>
+
+              <!-- Clean Floating Album Covers Grid -->
+              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Albums}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:AlbumGroup">
+                      <StackPanel Width="140" Margin="0,0,14,12" Spacing="6" Cursor="Hand"
+                                  PointerPressed="OnAlbumCardPointerPressed"
+                                  DoubleTapped="OnAlbumCardDoubleTapped">
+                        <Border Classes="albumCoverFrame" Classes.selectedCard="{Binding IsSelected}">
+                          <Border Width="132" Height="132" CornerRadius="12" ClipToBounds="True"
+                                  BoxShadow="0 8 20 0 #1E17284A">
+                            <Image Stretch="UniformToFill"
+                                   Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                          </Border>
+                        </Border>
+                        <StackPanel Margin="3,0,3,0" Spacing="1">
+                          <TextBlock Text="{Binding AlbumTitle}"
+                                     FontSize="13" FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource PrimaryTextBrush}"/>
+                          <TextBlock Text="{Binding Artist}"
+                                     FontSize="11.5"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </StackPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+
+              <!-- Selected Tracks Sub-header -->
+              <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,8,0,6">
+                <TextBlock Grid.Column="0" Text="{Binding Loc[SelectedTracks]}"
+                           FontSize="15" FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+                <TextBlock Grid.Column="1" Text="{Binding SelectedAlbum.AlbumTitle}"
+                           FontSize="12.5" FontWeight="Medium"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+              </Grid>
+
+              <!-- Selected Tracks List (Clean Hairline Rows) -->
+              <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding SelectedAlbumTracks}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:TrackItem">
+                      <Border Classes="trackRow" Classes.currentRow="{Binding IsCurrent}"
+                              Cursor="Hand" DoubleTapped="OnTrackRowDoubleTapped">
+                        <Grid ColumnDefinitions="24,*,108,Auto,Auto,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}"
+                                     FontSize="12" Foreground="{DynamicResource MutedTextBrush}"
+                                     VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,10,0">
+                            <Run Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <Run Text=" — " Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Run Text="{Binding Artist}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Run Text=" — " Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Run Text="{Binding DurationFormatted}" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                          </TextBlock>
+
+                          <c:InlineWaveformControl Grid.Column="2" Height="18" Margin="4,0"
+                                                   Peaks="{Binding WaveformPeaks}"
+                                                   IsActive="{Binding IsCurrent}"
+                                                   Progress="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).CurrentProgressRatio}" />
+
+                          <Button Grid.Column="3" Classes="iconBtn" Margin="2,0"
+                                  Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).ToggleFavoriteCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconHeart}" Width="13" Height="13"
+                                      Foreground="{DynamicResource PeakCoralBrush}"
+                                      Opacity="{Binding IsFavorite, Converter={x:Static conv:BoolToHeartOpacityConverter.Instance}}"/>
+                          </Button>
+
+                          <Button Grid.Column="4" Classes="iconBtn accentOn" Margin="2,0"
+                                  Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12"/>
+                          </Button>
+
+                          <Button Grid.Column="5" Classes="iconBtn" Margin="2,0">
+                            <PathIcon Data="{StaticResource IconMore}" Width="14" Height="14"/>
+                            <Button.Flyout>
+                              <Flyout>
+                                <StackPanel Spacing="4" MinWidth="205">
+                                  <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[PlayNow]}"
+                                          Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                          CommandParameter="{Binding}"/>
+                                  <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeTrackCover]}"
+                                          Tag="{Binding}" Click="OnChangeTrackCoverClick"/>
+                                  <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeAlbumCover]}"
+                                          Tag="{Binding}" Click="OnChangeAlbumCoverClick"/>
+                                  <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[NewPlaylistWithTrack]}"
+                                          Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).CreatePlaylistWithTrackCommand}"
+                                          CommandParameter="{Binding}"/>
+                                  <Separator Margin="4,2"/>
+                                  <TextBlock Text="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[AddToPlaylist]}"
+                                             FontSize="11" FontWeight="SemiBold" Margin="8,2"
+                                             Foreground="{DynamicResource MutedTextBrush}"/>
+                                  <ItemsControl ItemsSource="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Playlists}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="m:PlaylistModel">
+                                        <Button Classes="navBtn" Padding="8,5" Content="{Binding Name}"
+                                                Tag="{Binding}" Click="OnAddTrackToSpecificPlaylistClick"/>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                  <Separator Margin="4,2"/>
+                                  <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[RemoveFromLibrary]}"
+                                          Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).RemoveTrackFromLibraryCommand}"
+                                          CommandParameter="{Binding}"/>
+                                </StackPanel>
+                              </Flyout>
+                            </Button.Flyout>
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+
+            <!-- TAB 2: LIBRARY (VIRTUALIZED CLEAN HAIRLINE TABLE + LOCALIZED SORT) -->
+            <Grid IsVisible="{Binding IsNavLibrary}" RowDefinitions="Auto,Auto,Auto,*">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,2,0,14"
+                    PointerPressed="OnTitleBarPointerPressed"
+                    DoubleTapped="OnTitleBarDoubleTapped">
+                <TextBlock Grid.Column="0" Text="{Binding Loc[NavLibrary]}" FontSize="24" FontWeight="Bold"
+                           Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primaryAction" Padding="12,6" Click="OnAddFilesClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="White"/>
+                      <TextBlock Text="{Binding Loc[AddFiles]}"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="glassPill" Click="OnAddFolderClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconFolder}" Width="13" Height="13"/>
+                      <TextBlock Text="{Binding Loc[AddFolder]}"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,12">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="glassPill"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=All}"
+                          Content="{Binding Loc[FilterAll]}" Command="{Binding SetFilterCommand}" CommandParameter="All"/>
+                  <Button Classes="glassPill"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Recent}"
+                          Content="{Binding Loc[FilterRecent]}" Command="{Binding SetFilterCommand}" CommandParameter="Recent"/>
+                  <Button Classes="glassPill"
+                          Classes.active="{Binding ActiveFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Favorites}"
+                          Content="{Binding Loc[FilterFavorites]}" Command="{Binding SetFilterCommand}" CommandParameter="Favorites"/>
+                </StackPanel>
+
+                <TextBox Grid.Column="1" Classes="searchBox" Margin="12,0"
+                         Watermark="{Binding Loc[SearchPlaceholder]}"
+                         Text="{Binding SearchQuery, Mode=TwoWay}"/>
+
+                <ComboBox Grid.Column="2" ItemsSource="{Binding LocalizedSortOptions}"
+                          SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
+                          CornerRadius="12" Padding="10,5" FontSize="12"/>
+                <Button Grid.Column="3" Classes="glassPill" Margin="6,0,0,0"
+                        Content="{Binding SortDirectionIcon}"
+                        Command="{Binding ToggleSortDirectionCommand}"/>
+              </Grid>
+
+              <!-- Table Header -->
+              <Grid Grid.Row="2" ColumnDefinitions="28,42,2*,1.5*,1.2*,78,50,100" Margin="10,0,10,6">
+                <TextBlock Grid.Column="0" Text="#" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                <TextBlock Grid.Column="2" Text="{Binding Loc[ColTrack]}" Margin="8,0" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                <TextBlock Grid.Column="4" Text="{Binding Loc[ColAlbum]}" Margin="6,0" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                <TextBlock Grid.Column="5" Text="{Binding Loc[ColLoudness]}" HorizontalAlignment="Center" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                <TextBlock Grid.Column="6" Text="{Binding Loc[ColTime]}" HorizontalAlignment="Right" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+              </Grid>
+
+              <!-- Virtualized ListBox -->
+              <ListBox Grid.Row="3" Classes="cleanList" ItemsSource="{Binding FilteredTracks}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="m:TrackItem">
+                    <Border Classes="trackRow" Classes.currentRow="{Binding IsCurrent}"
+                            Cursor="Hand" DoubleTapped="OnTrackRowDoubleTapped">
+                      <Grid ColumnDefinitions="28,42,2*,1.5*,1.2*,78,50,Auto,Auto,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <Border Grid.Column="1" Width="36" Height="36" CornerRadius="8" ClipToBounds="True">
+                          <Image Stretch="UniformToFill"
+                                 Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"
+                                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                          <TextBlock Text="{Binding Artist}" FontSize="11.5"
+                                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="4" Text="{Binding Album}" FontSize="12"
+                                   VerticalAlignment="Center" Margin="6,0" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <Border Grid.Column="5" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8"
+                                Padding="6,2" VerticalAlignment="Center" HorizontalAlignment="Center">
+                          <TextBlock Text="{Binding LufsFormatted}" FontSize="10.5" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AccentBrush}"/>
+                        </Border>
+                        <TextBlock Grid.Column="6" Text="{Binding DurationFormatted}" FontSize="12"
+                                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <Button Grid.Column="7" Classes="iconBtn"
+                                Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).ToggleFavoriteCommand}"
+                                CommandParameter="{Binding}">
+                          <PathIcon Data="{StaticResource IconHeart}" Width="13" Height="13"
+                                    Foreground="{DynamicResource PeakCoralBrush}"
+                                    Opacity="{Binding IsFavorite, Converter={x:Static conv:BoolToHeartOpacityConverter.Instance}}"/>
+                        </Button>
+                        <Button Grid.Column="8" Classes="iconBtn accentOn" Margin="2,0"
+                                Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                CommandParameter="{Binding}">
+                          <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12"/>
+                        </Button>
+                        <Button Grid.Column="9" Classes="iconBtn">
+                          <PathIcon Data="{StaticResource IconMore}" Width="14" Height="14"/>
+                          <Button.Flyout>
+                            <Flyout>
+                              <StackPanel Spacing="4" MinWidth="205">
+                                <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[PlayNow]}"
+                                        Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                        CommandParameter="{Binding}"/>
+                                <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeTrackCover]}"
+                                        Tag="{Binding}" Click="OnChangeTrackCoverClick"/>
+                                <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeAlbumCover]}"
+                                        Tag="{Binding}" Click="OnChangeAlbumCoverClick"/>
+                                <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[NewPlaylistWithTrack]}"
+                                        Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).CreatePlaylistWithTrackCommand}"
+                                        CommandParameter="{Binding}"/>
+                                <Separator Margin="4,2"/>
+                                <TextBlock Text="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[AddToPlaylist]}"
+                                           FontSize="11" FontWeight="SemiBold" Margin="8,2"
+                                           Foreground="{DynamicResource MutedTextBrush}"/>
+                                <ItemsControl ItemsSource="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Playlists}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="m:PlaylistModel">
+                                      <Button Classes="navBtn" Padding="8,5" Content="{Binding Name}"
+                                              Tag="{Binding}" Click="OnAddTrackToSpecificPlaylistClick"/>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Separator Margin="4,2"/>
+                                <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[RemoveFromLibrary]}"
+                                        Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).RemoveTrackFromLibraryCommand}"
+                                        CommandParameter="{Binding}"/>
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+
+            <!-- TAB 3: LISTEN NOW (RECENTLY ADDED + LISTENING HISTORY) -->
+            <Grid IsVisible="{Binding IsNavListenNow}" RowDefinitions="Auto,*">
+              <TextBlock Grid.Row="0" Text="{Binding Loc[NavListenNow]}" FontSize="24" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2,0,16"
+                         PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped"/>
+
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="18">
+                  <Border Classes="glassCard" Padding="18">
+                    <Grid ColumnDefinitions="92,*,Auto">
+                      <Border Grid.Column="0" Width="88" Height="88" CornerRadius="14" ClipToBounds="True"
+                              BoxShadow="0 8 18 0 #1F1A3359">
+                        <Image Stretch="UniformToFill"
+                               Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0" Spacing="4">
+                        <TextBlock Text="{Binding Loc[NowPlayingHero]}" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock Text="{Binding CurrentTrack.Title}" FontSize="20" FontWeight="Bold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        <TextBlock FontSize="13.5" Foreground="{DynamicResource SecondaryTextBrush}">
+                          <Run Text="{Binding CurrentTrack.Artist}"/>
+                          <Run Text=" • "/>
+                          <Run Text="{Binding CurrentTrack.Album}"/>
+                          <Run Text=" • "/>
+                          <Run Text="{Binding CurrentTrack.LufsFormatted}"/>
+                        </TextBlock>
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="primaryAction" Padding="16,10" VerticalAlignment="Center"
+                              Content="{Binding Loc[PlayNow]}"
+                              Command="{Binding TogglePlayPauseCommand}"/>
+                    </Grid>
+                  </Border>
+
+                  <TextBlock Text="{Binding Loc[RecentlyAdded]}" FontSize="16" FontWeight="Bold"
+                             Foreground="{DynamicResource PrimaryTextBrush}"/>
+                  <ItemsControl ItemsSource="{Binding RecentlyAddedTracks}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="m:TrackItem">
+                        <StackPanel Width="146" Margin="0,0,14,12" Spacing="6" Cursor="Hand"
+                                    DoubleTapped="OnTrackRowDoubleTapped">
+                          <Border Width="140" Height="140" CornerRadius="12" ClipToBounds="True"
+                                  BoxShadow="0 6 16 0 #1A17284A">
+                            <Image Stretch="UniformToFill"
+                                   Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                          </Border>
+                          <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="{Binding Artist}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="iconBtn accentOn" Padding="5"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                    CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11"/>
+                            </Button>
+                          </Grid>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc[ListeningHistory]}" FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource PrimaryTextBrush}"/>
+                    <Button Grid.Column="1" Classes="glassPill" Content="{Binding Loc[ClearHistory]}"
+                            Command="{Binding ClearHistoryCommand}"/>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding HistoryEntries}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="m:HistoryEntry">
+                        <Border Classes="trackRow">
+                          <Grid ColumnDefinitions="36,*,Auto,Auto">
+                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7" ClipToBounds="True">
+                              <Image Stretch="UniformToFill"
+                                     Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5"
+                                         Foreground="{DynamicResource PrimaryTextBrush}"/>
+                              <TextBlock Text="{Binding Artist}" FontSize="11.5"
+                                         Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding PlayedAtFormatted}" FontSize="11.5"
+                                       Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="8,0"/>
+                            <Button Grid.Column="3" Classes="iconBtn accentOn"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayFromHistoryCommand}"
+                                    CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11"/>
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+
+            <!-- TAB 4: OVERHAULED PLAYLISTS (SIDEBAR CARDS + HERO HEADER + TRACK PICKER + REORDER) -->
+            <Grid IsVisible="{Binding IsNavPlaylists}" RowDefinitions="Auto,*" ColumnDefinitions="232,*">
+              <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{Binding Loc[NavPlaylists]}" FontSize="24" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2,0,14"
+                         PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped"/>
+
+              <!-- Left Playlist Selector Column -->
+              <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="Auto,*,Auto" Margin="0,0,18,0">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                  <TextBox Grid.Column="0" Classes="searchBox" Watermark="{Binding Loc[PlaylistNameHint]}"
+                           Text="{Binding NewPlaylistName, Mode=TwoWay}"
+                           KeyDown="OnNewPlaylistKeyDown"/>
+                  <Button Grid.Column="1" Classes="primaryAction" Margin="6,0,0,0" Padding="10,8"
+                          Command="{Binding CreatePlaylistCommand}">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="White"/>
+                  </Button>
+                </Grid>
+
+                <ListBox Grid.Row="1" Classes="cleanList"
+                         ItemsSource="{Binding PlaylistItems}"
+                         SelectedItem="{Binding SelectedPlaylistItem, Mode=TwoWay}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlaylistSidebarItem">
+                      <Border Padding="8,7" CornerRadius="10">
+                        <Grid ColumnDefinitions="40,*">
+                          <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" ClipToBounds="True"
+                                  Background="{DynamicResource PillBgBrush}">
+                            <Image Stretch="UniformToFill"
+                                   Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="1">
+                            <TextBlock Text="{Binding Playlist.Name}" FontWeight="SemiBold" FontSize="13"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}">
+                              <Run Text="{Binding TrackCount}"/>
+                              <Run Text=" "/>
+                              <Run Text="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[TracksCountSuffix]}"/>
+                            </TextBlock>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Smart Mood / Tempo Playlist Generator -->
+                <Border Grid.Row="2" Classes="glassCard" Padding="10" Margin="0,10,0,0">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Умный подбор по темпу и LUFS" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,5,5" FontSize="11" Content="⚡ Энергия"
+                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Energy"/>
+                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,5,5" FontSize="11" Content="🌙 Чилл"
+                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Chill"/>
+                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,0,5" FontSize="11" Content="🎧 Баланс"
+                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Balanced"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <!-- Right Playlist Detail Column -->
+              <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding HasSelectedPlaylist}">
+
+                <!-- Playlist Hero Card -->
+                <Border Grid.Row="0" Classes="glassCard" Padding="16" Margin="0,0,0,14">
+                  <Grid ColumnDefinitions="88,*">
+                    <Button Grid.Column="0" Classes="coverEditBtn" Width="84" Height="84"
+                            Click="OnChangePlaylistCoverClick"
+                            ToolTip.Tip="{Binding Loc[ChangePlaylistCover]}">
+                      <Border Width="84" Height="84" CornerRadius="14" ClipToBounds="True"
+                              BoxShadow="0 8 18 0 #1F1A3359" Background="{DynamicResource PillBgBrush}">
+                        <Grid>
+                          <Image Stretch="UniformToFill"
+                                 Source="{Binding SelectedPlaylistCoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                          <Border Classes="coverEditBadge" Width="24" Height="24" CornerRadius="12"
+                                  Background="#B80F172A" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="5">
+                            <PathIcon Data="{StaticResource IconImageEdit}" Width="12" Height="12" Foreground="White"/>
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </Button>
+
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="8">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="{Binding SelectedPlaylist.Name}" FontSize="20" FontWeight="Bold"
+                                     IsVisible="{Binding !IsRenamingPlaylist}"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource PrimaryTextBrush}"/>
+                          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRenamingPlaylist}">
+                            <TextBox Classes="searchBox" Width="190" Text="{Binding RenamePlaylistText, Mode=TwoWay}"/>
+                            <Button Classes="primaryAction" Padding="10,6" Content="{Binding Loc[Save]}"
+                                    Command="{Binding ConfirmRenamePlaylistCommand}"/>
+                          </StackPanel>
+                          <TextBlock Text="{Binding SelectedPlaylistStatsText}" FontSize="12"
+                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                          <Button Classes="iconBtn" Command="{Binding StartRenamePlaylistCommand}"
+                                  ToolTip.Tip="{Binding Loc[Rename]}">
+                            <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14"/>
+                          </Button>
+                          <Button Classes="iconBtn" Command="{Binding DeleteSelectedPlaylistCommand}"
+                                  ToolTip.Tip="{Binding Loc[Delete]}">
+                            <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Classes="primaryAction" Padding="13,6" Margin="0,0,7,4"
+                                Command="{Binding PlaySelectedPlaylistCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="White"/>
+                            <TextBlock Text="{Binding Loc[PlayPlaylist]}"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="glassPill" Margin="0,0,7,4"
+                                Command="{Binding ShufflePlaySelectedPlaylistCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconShuffle}" Width="12" Height="12"/>
+                            <TextBlock Text="{Binding Loc[ShufflePlaylist]}"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="glassPill" Margin="0,0,7,4"
+                                Command="{Binding OpenTrackPickerCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12"/>
+                            <TextBlock Text="{Binding Loc[AddFromLibrary]}"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="glassPill" Margin="0,0,0,4"
+                                Click="OnAddFilesToPlaylistClick">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12"/>
+                            <TextBlock Text="{Binding Loc[AddFilesToPlaylist]}"/>
+                          </StackPanel>
+                        </Button>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+
+                <!-- Empty Playlist State OR Virtualized Tracks -->
+                <Grid Grid.Row="1">
+                  <Border Classes="glassCard" Padding="28" VerticalAlignment="Center" HorizontalAlignment="Center"
+                          IsVisible="{Binding IsSelectedPlaylistEmpty}">
+                    <StackPanel Spacing="10" HorizontalAlignment="Center" MaxWidth="360">
+                      <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconPlaylists}" Width="22" Height="22"
+                                  Foreground="{DynamicResource AccentBrush}"/>
+                      </Border>
+                      <TextBlock Text="{Binding Loc[EmptyPlaylistTitle]}" FontSize="15.5" FontWeight="Bold"
+                                 HorizontalAlignment="Center" TextAlignment="Center"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <TextBlock Text="{Binding Loc[EmptyPlaylistHint]}" FontSize="12.5"
+                                 HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource SecondaryTextBrush}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                        <Button Classes="primaryAction" Command="{Binding OpenTrackPickerCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconPlus}" Width="13" Height="13" Foreground="White"/>
+                            <TextBlock Text="{Binding Loc[AddFromLibrary]}"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="glassPill" Click="OnAddFilesToPlaylistClick">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconFolder}" Width="13" Height="13"/>
+                            <TextBlock Text="{Binding Loc[AddFilesToPlaylist]}"/>
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <ListBox Classes="cleanList" ItemsSource="{Binding SelectedPlaylistTracks}"
+                           IsVisible="{Binding !IsSelectedPlaylistEmpty}"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="m:TrackItem">
+                        <Border Classes="trackRow" Classes.currentRow="{Binding IsCurrent}"
+                                Cursor="Hand" DoubleTapped="OnTrackRowDoubleTapped">
+                          <Grid ColumnDefinitions="24,40,*,56,Auto,Auto,Auto,Auto,Auto">
+                            <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="7" ClipToBounds="True">
+                              <Image Stretch="UniformToFill"
+                                     Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"
+                                         Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Artist}" FontSize="11.5"
+                                         Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Text="{Binding DurationFormatted}" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Button Grid.Column="4" Classes="iconBtn"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).MovePlaylistTrackUpCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[MoveUp]}">
+                              <PathIcon Data="{StaticResource IconUp}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Grid.Column="5" Classes="iconBtn"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).MovePlaylistTrackDownCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[MoveDown]}">
+                              <PathIcon Data="{StaticResource IconDown}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Grid.Column="6" Classes="iconBtn accentOn" Margin="2,0"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                    CommandParameter="{Binding}">
+                              <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11"/>
+                            </Button>
+                            <Button Grid.Column="7" Classes="iconBtn" Margin="1,0">
+                              <PathIcon Data="{StaticResource IconMore}" Width="14" Height="14"/>
+                              <Button.Flyout>
+                                <Flyout>
+                                  <StackPanel Spacing="4" MinWidth="195">
+                                    <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeTrackCover]}"
+                                            Tag="{Binding}" Click="OnChangeTrackCoverClick"/>
+                                    <Button Classes="navBtn" Padding="8,6" Content="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[ChangeAlbumCover]}"
+                                            Tag="{Binding}" Click="OnChangeAlbumCoverClick"/>
+                                  </StackPanel>
+                                </Flyout>
+                              </Button.Flyout>
+                            </Button>
+                            <Button Grid.Column="8" Classes="iconBtn"
+                                    Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).RemoveTrackFromPlaylistCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[RemoveFromPlaylist]}">
+                              <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12"/>
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Grid>
+              </Grid>
+            </Grid>
+
+            <!-- TAB 5: AUDIO LAB (LIVE VISUALIZER + 10-BAND EQ + LUFS/SILENCE DSP) -->
+            <Grid IsVisible="{Binding IsNavAudioLab}" RowDefinitions="Auto,*">
+              <TextBlock Grid.Row="0" Text="{Binding Loc[NavAudioLab]}" FontSize="24" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2,0,16"
+                         PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped"/>
+
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[LiveVisualizer]}" FontSize="14.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                          <Button Classes="glassPill" Content="{Binding Loc[ModeBars]}"
+                                  Command="{Binding SetVisualizerModeCommand}" CommandParameter="SpectrumBars"/>
+                          <Button Classes="glassPill" Content="{Binding Loc[ModeLiquid]}"
+                                  Command="{Binding SetVisualizerModeCommand}" CommandParameter="LiquidWave"/>
+                          <Button Classes="glassPill" Content="{Binding Loc[ModeScope]}"
+                                  Command="{Binding SetVisualizerModeCommand}" CommandParameter="Oscilloscope"/>
+                        </StackPanel>
+                      </Grid>
+                      <c:SpectrumVisualizerControl Height="124"
+                                                   FftProcessor="{Binding Fft}"
+                                                   IsPlaying="{Binding IsPlaying}"
+                                                   IsVisible="{Binding IsNavAudioLab}"
+                                                   Mode="{Binding VisualizerMode}"
+                                                   IsDarkTheme="{Binding IsDarkTheme}"/>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[GraphicEqualizer]}" FontSize="14.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding ActiveEqPreset}" FontSize="12" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <Button Classes="glassPill" Content="{Binding Loc[ResetEq]}" Command="{Binding ResetEqCommand}"/>
+                        </StackPanel>
+                      </Grid>
+
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Flat"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Flat}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Flat"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Rock"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Rock}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Rock"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Pop"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Pop}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Pop"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Jazz"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Jazz}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Jazz"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Classical"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Classical}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Classical"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Bass Boost"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Bass Boost'}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Bass Boost"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Electronic"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Electronic}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Electronic"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Vocal"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Vocal}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Vocal"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Acoustic"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Acoustic}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Acoustic"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Lo-Fi"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Lo-Fi}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Lo-Fi"/>
+                        <Button Classes="glassPill" Margin="0,0,6,6" Content="Night Mode"
+                                Classes.active="{Binding ActiveEqPreset, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Night Mode'}"
+                                Command="{Binding ApplyEqPresetCommand}" CommandParameter="Night Mode"/>
+                        <Button Classes="primaryAction" Padding="10,5" Margin="0,0,6,6" Content="✨ Умный EQ"
+                                Command="{Binding AutoSmartEqCommand}"/>
+                      </WrapPanel>
+
+                      <ItemsControl ItemsSource="{Binding EqBands}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <UniformGrid Columns="10" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:EqBandViewModel">
+                            <StackPanel HorizontalAlignment="Center" Spacing="4">
+                              <TextBlock Text="{Binding GainFormatted}" FontSize="10" HorizontalAlignment="Center"
+                                         Foreground="{DynamicResource AccentBrush}"/>
+                              <Slider Orientation="Vertical" Height="125" Minimum="-12" Maximum="12"
+                                      Value="{Binding GainDb, Mode=TwoWay}" HorizontalAlignment="Center"/>
+                              <TextBlock Text="{Binding FrequencyLabel}" FontSize="11" FontWeight="SemiBold"
+                                         HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <StackPanel Spacing="6" Margin="0,4,0,0">
+                        <TextBlock Text="Акустическая коррекция помещения (Room EQ)" FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <WrapPanel Orientation="Horizontal">
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Flat Room"
+                                  Classes.active="{Binding ActiveRoomProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Flat Room'}"
+                                  Command="{Binding ApplyRoomProfileCommand}" CommandParameter="Flat Room"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Small Room"
+                                  Classes.active="{Binding ActiveRoomProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Small Room'}"
+                                  Command="{Binding ApplyRoomProfileCommand}" CommandParameter="Small Room"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Warm Hall"
+                                  Classes.active="{Binding ActiveRoomProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Warm Hall'}"
+                                  Command="{Binding ApplyRoomProfileCommand}" CommandParameter="Warm Hall"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Nearfield"
+                                  Classes.active="{Binding ActiveRoomProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Nearfield}"
+                                  Command="{Binding ApplyRoomProfileCommand}" CommandParameter="Nearfield"/>
+                        </WrapPanel>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding Loc[DspTransitionTitle]}" FontSize="14.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[AutoNormalizeDesc]}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoLufsEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceTrimDesc]}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding SilenceTrimmingEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[MicroCrossfadeDesc]}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding MicroCrossfadeEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                      </Grid>
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,4,0,0">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceThreshold]}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <Slider Grid.Column="1" Margin="12,0" Minimum="-60" Maximum="-25"
+                                Value="{Binding SilenceThresholdDb, Mode=TwoWay}"/>
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}">
+                          <Run Text="{Binding SilenceThresholdDb, StringFormat={}{0:0}}"/>
+                          <Run Text=" dB"/>
+                        </TextBlock>
+                        <Button Grid.Column="3" Classes="primaryAction" Padding="12,6" Content="{Binding Loc[ReanalyzeAll]}"
+                                Command="{Binding ReanalyzeAllTracksCommand}"/>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+
+            <!-- TAB 6: SETTINGS -->
+            <Grid IsVisible="{Binding IsNavSettings}" RowDefinitions="Auto,*">
+              <TextBlock Grid.Row="0" Text="{Binding Loc[NavSettings]}" FontSize="24" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2,0,16"
+                         PointerPressed="OnTitleBarPointerPressed" DoubleTapped="OnTitleBarDoubleTapped"/>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding Loc[SettingsTheme]}" FontSize="14.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="glassPill" Classes.active="{Binding !IsDarkTheme}"
+                                Content="{Binding Loc[ThemeLight]}" Command="{Binding SetThemeCommand}" CommandParameter="Light"/>
+                        <Button Classes="glassPill" Classes.active="{Binding IsDarkTheme}"
+                                Content="{Binding Loc[ThemeDark]}" Command="{Binding SetThemeCommand}" CommandParameter="Dark"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding Loc[SettingsLanguage]}" FontSize="14.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="glassPill" Classes.active="{Binding IsRussian}"
+                                Content="Русский" Command="{Binding SetLanguageCommand}" CommandParameter="RU"/>
+                        <Button Classes="glassPill" Classes.active="{Binding !IsRussian}"
+                                Content="English" Command="{Binding SetLanguageCommand}" CommandParameter="EN"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Loc[SettingsWatchedFolders]}" FontSize="14.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="glassPill" Margin="6,0" Content="{Binding Loc[RescanFolders]}"
+                                Command="{Binding RescanWatchedFoldersCommand}"/>
+                        <Button Grid.Column="2" Classes="primaryAction" Padding="12,6" Content="{Binding Loc[AddFolder]}"
+                                Click="OnAddFolderClick"/>
+                      </Grid>
+                      <ItemsControl ItemsSource="{Binding WatchedFolders}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Background="{DynamicResource CardSoftBrush}" CornerRadius="10" Padding="10,7" Margin="0,3">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{Binding}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="1" Classes="iconBtn"
+                                        Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).RemoveWatchedFolderCommand}"
+                                        CommandParameter="{Binding}">
+                                  <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12"/>
+                                </Button>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="{Binding Loc[HotkeysTitle]}" FontSize="14.5" FontWeight="Bold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <TextBlock Text="{Binding Loc[HotkeysList]}" FontSize="12.5" LineHeight="22"
+                                 Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+
+          </Grid>
+        </Border>
+
+        <!-- ==================== 3. RIGHT AUDIO ANALYSIS & PLAYER PANE ==================== -->
+        <Border Grid.Column="2"
+                Background="{DynamicResource RightPaneGlassBrush}"
+                Padding="18,18,18,18">
+          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+
+            <!-- Right Pane Header + Redesigned Liquid Glass Window Controls -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14"
+                  PointerPressed="OnTitleBarPointerPressed"
+                  DoubleTapped="OnTitleBarDoubleTapped">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconAudioLab}" Width="15" Height="15"
+                          Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <TextBlock Text="{Binding Loc[AudioAnalysis]}" FontSize="15.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+              </StackPanel>
+
+              <Border Grid.Column="1" Background="{DynamicResource CardGlassBrush}"
+                      BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                      CornerRadius="10" Padding="3,2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="winCtrlBtn" Click="OnMinimizeClick" ToolTip.Tip="Minimize">
+                    <PathIcon Data="{StaticResource IconWinMinimize}" Width="11" Height="11"/>
+                  </Button>
+                  <Button Classes="winCtrlBtn" Click="OnMaximizeClick" ToolTip.Tip="Maximize / Restore">
+                    <Panel>
+                      <PathIcon x:Name="MaximizeIcon" Data="{StaticResource IconWinMaximize}" Width="11" Height="11"/>
+                      <PathIcon x:Name="RestoreIcon" Data="{StaticResource IconWinRestore}" Width="11" Height="11" IsVisible="False"/>
+                    </Panel>
+                  </Button>
+                  <Button Classes="winCloseBtn" Click="OnCloseClick" ToolTip.Tip="Close">
+                    <PathIcon Data="{StaticResource IconWinClose}" Width="10" Height="10"/>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- Card 1: Playlist Loudness (LUFS) -->
+            <Border Grid.Row="1" Classes="glassCard" Padding="14,13" Margin="0,0,0,14" IsVisible="{Binding !ShowLyricsPanel}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="{Binding Loc[PlaylistLoudness]}" FontSize="12" FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                             Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="7,2">
+                    <TextBlock Text="{Binding AverageLufsText}" FontSize="10.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                  </Border>
+                </Grid>
+
+                <c:LufsBarChartControl Height="96"
+                                       Tracks="{Binding LufsChartTracks}"
+                                       CurrentTrack="{Binding CurrentTrack}"
+                                       IsDarkTheme="{Binding IsDarkTheme}"
+                                       TrackClicked="OnLufsChartTrackClicked"/>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="{Binding Loc[AutoLufsShort]}" FontSize="11.5"
+                             Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoLufsEnabled, Mode=TwoWay}"
+                                OnContent="" OffContent="" Padding="0"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- Card 2: Silence Trimming -->
+            <Border Grid.Row="2" Classes="glassCard" Padding="14,13" Margin="0,0,0,14" IsVisible="{Binding !ShowLyricsPanel}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceTrimming]}" FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding SilenceTrimmingEnabled, Mode=TwoWay}"
+                                OnContent="" OffContent="" Padding="0"/>
+                </Grid>
+
+                <c:WaveformTrimControl Height="44"
+                                       Track="{Binding CurrentTrack}"
+                                       PositionSeconds="{Binding PositionSeconds}"
+                                       SilenceTrimmingEnabled="{Binding SilenceTrimmingEnabled}"
+                                       IsDarkTheme="{Binding IsDarkTheme}"/>
+
+                <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}">
+                  <Run Text="{Binding Loc[SilenceSaved]}"/>
+                  <Run Text=" "/>
+                  <Run Text="{Binding CurrentTrimmedSummary}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                </TextBlock>
+              </StackPanel>
+            </Border>
+
+            <!-- Synced Lyrics Card (.lrc) when toggled -->
+            <Border Grid.Row="1" Grid.RowSpan="3" Classes="glassCard" Padding="14,13" Margin="0,0,0,14"
+                    IsVisible="{Binding ShowLyricsPanel}">
+              <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Синхронные тексты (.lrc)" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource PrimaryTextBrush}"/>
+                    <TextBlock Text="{Binding LyricsStatusText}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="glassPill" Padding="8,4" FontSize="10.5" Content="+ .lrc"
+                          Click="OnLoadLrcClick"/>
+                </Grid>
+
+                <ListBox Grid.Row="1" Classes="cleanList" ItemsSource="{Binding LyricLines}"
+                         IsVisible="{Binding HasLyrics}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="srv:LyricLine">
+                      <Button Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left"
+                              Padding="6,4" Cursor="Hand"
+                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                              CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="38,*">
+                          <TextBlock Grid.Column="0" Text="{Binding TimeFormatted}" FontSize="10"
+                                     Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </Border>
+
+            <Border Grid.Row="3" IsVisible="{Binding !ShowLyricsPanel}" />
+
+            <!-- Card 3: Floating Liquid Glass Mini-Player -->
+            <Border Grid.Row="4" Classes="glassCard" Padding="15,14">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="46,*,Auto">
+                  <Button Grid.Column="0" Classes="coverEditBtn" Width="46" Height="46"
+                          Click="OnChangeCurrentTrackCoverClick"
+                          ToolTip.Tip="{Binding Loc[ChangeTrackCover]}">
+                    <Border Width="46" Height="46" CornerRadius="10" ClipToBounds="True"
+                            BoxShadow="0 4 12 0 #201A3359">
+                      <Grid>
+                        <Image Stretch="UniformToFill"
+                               Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                        <Border Classes="coverEditBadge" Width="18" Height="18" CornerRadius="9"
+                                Background="#B80F172A" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3">
+                          <PathIcon Data="{StaticResource IconImageEdit}" Width="9" Height="9" Foreground="White"/>
+                        </Border>
+                      </Grid>
+                    </Border>
+                  </Button>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="11,0,6,0" Spacing="2">
+                    <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Nordic Air'}"
+                               FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource PrimaryTextBrush}"/>
+                    <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue='Ready'}"
+                               FontSize="11.5" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="glassPill" Padding="7,3" FontSize="10" Content="LRC"
+                            ToolTip.Tip="Синхронные тексты (.lrc)"
+                            Classes.active="{Binding ShowLyricsPanel}"
+                            Command="{Binding ToggleLyricsPanelCommand}"/>
+                    <Button Classes="iconBtn" VerticalAlignment="Center"
+                            Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding CurrentTrack}">
+                      <PathIcon Data="{StaticResource IconHeart}" Width="16" Height="16"
+                                Foreground="{DynamicResource PeakCoralBrush}"
+                                Opacity="{Binding CurrentTrack.IsFavorite, FallbackValue=0.28, Converter={x:Static conv:BoolToHeartOpacityConverter.Instance}}"/>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="2">
+                  <Slider x:Name="SeekSlider"
+                          Minimum="0"
+                          Maximum="{Binding DurationSeconds}"
+                          Value="{Binding PositionSeconds, Mode=OneWay}"
+                          PointerCaptureLost="OnSeekPointerReleased" />
+                  <Grid ColumnDefinitions="*,*">
+                    <TextBlock Grid.Column="0" Text="{Binding ElapsedTimeText}" FontSize="10.5"
+                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding TotalTimeText}" FontSize="10.5"
+                               HorizontalAlignment="Right" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  </Grid>
+                </StackPanel>
+
+                <!-- Vector Transport Controls -->
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" HorizontalAlignment="Stretch">
+                  <Button Grid.Column="0" Classes="iconBtn" Classes.accentOn="{Binding IsShuffle}"
+                          Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle (H)">
+                    <PathIcon Data="{StaticResource IconShuffle}" Width="14" Height="14"/>
+                  </Button>
+                  <Button Grid.Column="1" Classes="iconBtn" Command="{Binding PreviousTrackCommand}" ToolTip.Tip="Previous">
+                    <PathIcon Data="{StaticResource IconPrev}" Width="15" Height="15"/>
+                  </Button>
+                  <Button Grid.Column="2" Classes="iconBtn" Command="{Binding StopPlaybackCommand}" ToolTip.Tip="Stop (S)">
+                    <PathIcon Data="{StaticResource IconStop}" Width="12" Height="12"/>
+                  </Button>
+
+                  <Button Grid.Column="3" Width="46" Height="46" CornerRadius="23" HorizontalAlignment="Center"
+                          Background="{DynamicResource AccentBrush}" Foreground="White" BorderThickness="0"
+                          Cursor="Hand" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause (Space)">
+                    <Panel>
+                      <PathIcon Data="{StaticResource IconPlay}" Width="18" Height="18" Margin="2,0,0,0"
+                                Foreground="White" IsVisible="{Binding !IsPlaying}"/>
+                      <PathIcon Data="{StaticResource IconPause}" Width="16" Height="16"
+                                Foreground="White" IsVisible="{Binding IsPlaying}"/>
+                    </Panel>
+                  </Button>
+
+                  <Button Grid.Column="4" Classes="iconBtn" Command="{Binding NextTrackCommand}" ToolTip.Tip="Next">
+                    <PathIcon Data="{StaticResource IconNext}" Width="15" Height="15"/>
+                  </Button>
+                  <Button Grid.Column="5" Classes="iconBtn" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat (R)">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <PathIcon Data="{StaticResource IconRepeat}" Width="14" Height="14"/>
+                      <TextBlock Text="{Binding RepeatLabel}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <!-- Vector Volume Row -->
+                <Grid ColumnDefinitions="Auto,*,36" Margin="0,2,0,0">
+                  <Button Grid.Column="0" Classes="iconBtn" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+                    <Panel>
+                      <PathIcon Data="{StaticResource IconVolume}" Width="15" Height="15" IsVisible="{Binding !IsMuted}"/>
+                      <PathIcon Data="{StaticResource IconMute}" Width="15" Height="15" IsVisible="{Binding IsMuted}"/>
+                    </Panel>
+                  </Button>
+                  <Slider Grid.Column="1" Margin="6,0" Minimum="0" Maximum="100"
+                          Value="{Binding VolumePercent, Mode=TwoWay}"/>
+                  <TextBlock Grid.Column="2" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right"
+                             Foreground="{DynamicResource SecondaryTextBrush}">
+                    <Run Text="{Binding VolumePercent, StringFormat={}{0:0}}"/>
+                    <Run Text="%"/>
+                  </TextBlock>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- IN-APP PLAYLIST TRACK PICKER MODAL OVERLAY -->
+    <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding IsTrackPickerOpen}">
+      <Border Classes="glassCard" Width="560" MaxHeight="560" Padding="20"
+              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock Text="{Binding Loc[PickerTitle]}" FontSize="17" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}"/>
+              <TextBlock Text="{Binding SelectedPlaylist.Name}" FontSize="12"
+                         Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="iconBtn" Command="{Binding CloseTrackPickerCommand}">
+              <PathIcon Data="{StaticResource IconClose}" Width="15" Height="15"/>
+            </Button>
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <TextBox Grid.Column="0" Classes="searchBox"
+                     Watermark="{Binding Loc[SearchPlaceholder]}"
+                     Text="{Binding TrackPickerSearch, Mode=TwoWay}"/>
+            <Button Grid.Column="1" Classes="glassPill" Margin="8,0,0,0"
+                    Content="{Binding Loc[AddAllFiltered]}"
+                    Command="{Binding AddAllFilteredToPlaylistCommand}"/>
+          </Grid>
+
+          <ListBox Grid.Row="2" Classes="cleanList" ItemsSource="{Binding TrackPickerCandidates}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackPickerRow">
+                <Border Classes="trackRow">
+                  <Grid ColumnDefinitions="36,*,Auto">
+                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="7" ClipToBounds="True">
+                      <Image Stretch="UniformToFill"
+                             Source="{Binding Track.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Track.Title}" FontWeight="SemiBold" FontSize="12.5"
+                                 TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      <TextBlock Text="{Binding Track.Artist}" FontSize="11"
+                                 TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="glassPill" Padding="10,4"
+                            Classes.active="{Binding IsInPlaylist}"
+                            Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).ToggleTrackInSelectedPlaylistCommand}"
+                            CommandParameter="{Binding}">
+                      <Panel>
+                        <TextBlock Text="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[AddShort]}"
+                                   IsVisible="{Binding !IsInPlaylist}"/>
+                        <TextBlock Text="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).Loc[AlreadyInPlaylist]}"
+                                   IsVisible="{Binding IsInPlaylist}"/>
+                      </Panel>
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <Button Grid.Row="3" Classes="primaryAction" Margin="0,12,0,0" HorizontalAlignment="Right"
+                  Content="{Binding Loc[Done]}" Command="{Binding CloseTrackPickerCommand}"/>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- DRAG & DROP OVERLAY -->
+    <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False">
+      <Border Classes="glassCard" Padding="34,26" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12" HorizontalAlignment="Center">
+          <Border Width="54" Height="54" CornerRadius="27" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource IconUpload}" Width="24" Height="24" Foreground="{DynamicResource AccentBrush}"/>
+          </Border>
+          <TextBlock Text="{Binding Loc[DragDropHint]}" FontSize="16" FontWeight="Bold"
+                     Foreground="{DynamicResource PrimaryTextBrush}"/>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- FLOATING TOAST FEEDBACK -->
+    <Border IsVisible="{Binding IsToastVisible}" IsHitTestVisible="False"
+            Background="{DynamicResource ToastBgBrush}" CornerRadius="20"
+            Padding="16,9" Margin="0,0,0,22"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            BoxShadow="0 8 24 0 #33000000">
+      <TextBlock Text="{Binding ToastMessage}" Foreground="White" FontSize="12.5" FontWeight="SemiBold"/>
+    </Border>
+
+    <!-- 8-Way Edge & Corner Window Resize Handles -->
+    <Panel x:Name="ResizeHandlesLayer">
+      <Border Height="7" VerticalAlignment="Top" Margin="18,0" Background="Transparent" Cursor="SizeNorthSouth" Tag="North" PointerPressed="OnResizeEdgePressed"/>
+      <Border Height="7" VerticalAlignment="Bottom" Margin="18,0" Background="Transparent" Cursor="SizeNorthSouth" Tag="South" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="7" HorizontalAlignment="Left" Margin="0,18" Background="Transparent" Cursor="SizeWestEast" Tag="West" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="7" HorizontalAlignment="Right" Margin="0,18" Background="Transparent" Cursor="SizeWestEast" Tag="East" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest" PointerPressed="OnResizeEdgePressed"/>
+      <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast" PointerPressed="OnResizeEdgePressed">
+        <PathIcon Data="{StaticResource IconResizeGrip}" Width="11" Height="11" Opacity="0.42"
+                  Foreground="{DynamicResource SecondaryTextBrush}"
+                  HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="3"/>
+      </Border>
+    </Panel>
+  </Grid>
+</Window>

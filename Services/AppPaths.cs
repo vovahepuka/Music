@@ -1,0 +1,22 @@
+namespace NordicAirPlayer.Services;
+
+public static class AppPaths
+{
+    public static string DataRoot { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "NordicAirPlayer");
+
+    public static string CoversDir { get; } = Path.Combine(DataRoot, "Covers");
+    public static string SampleMusicDir { get; } = Path.Combine(DataRoot, "SampleMusic");
+    public static string SettingsFile { get; } = Path.Combine(DataRoot, "settings.json");
+    public static string LibraryFile { get; } = Path.Combine(DataRoot, "library.json");
+    public static string PlaylistsFile { get; } = Path.Combine(DataRoot, "playlists.json");
+    public static string HistoryFile { get; } = Path.Combine(DataRoot, "history.json");
+
+    public static void EnsureCreated()
+    {
+        Directory.CreateDirectory(DataRoot);
+        Directory.CreateDirectory(CoversDir);
+        Directory.CreateDirectory(SampleMusicDir);
+    }
+}

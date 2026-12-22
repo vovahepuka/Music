@@ -1,0 +1,1655 @@
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NordicAirPlayer.Models;
+using NordicAirPlayer.Services;
+using NordicAirPlayer.Services.Audio;
+using System.Collections.ObjectModel;
+using System.Globalization;
+
+namespace NordicAirPlayer.ViewModels;
+
+public sealed partial class EqBandViewModel : ObservableObject
+{
+    public int Index { get; }
+    public string FrequencyLabel { get; }
+
+    [ObservableProperty]
+    private double _gainDb;
+
+    public string GainFormatted => $"{(GainDb >= 0 ? "+" : "")}{GainDb.ToString("F1", CultureInfo.InvariantCulture)} dB";
+
+    private readonly Action<int, float> _onChanged;
+
+    public EqBandViewModel(int index, string label, float initialGain, Action<int, float> onChanged)
+    {
+        Index = index;
+        FrequencyLabel = label;
+        _gainDb = initialGain;
+        _onChanged = onChanged;
+    }
+
+    partial void OnGainDbChanged(double value)
+    {
+        OnPropertyChanged(nameof(GainFormatted));
+        _onChanged(Index, (float)value);
+    }
+}
+
+public sealed record SortOptionItem(LibrarySortField Field, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed partial class TrackPickerRow : ObservableObject
+{
+    public TrackItem Track { get; }
+
+    [ObservableProperty]
+    private bool _isInPlaylist;
+
+    public TrackPickerRow(TrackItem track, bool isInPlaylist)
+    {
+        Track = track;
+        _isInPlaylist = isInPlaylist;
+    }
+}
+
+public sealed partial class PlaylistSidebarItem : ObservableObject
+{
+    public PlaylistModel Playlist { get; }
+
+    [ObservableProperty]
+    private string? _coverPath;
+
+    [ObservableProperty]
+    private int _trackCount;
+
+    public PlaylistSidebarItem(PlaylistModel playlist, string? coverPath, int trackCount)
+    {
+        Playlist = playlist;
+        _coverPath = coverPath;
+        _trackCount = trackCount;
+    }
+}
+
+public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
+{
+    private readonly PersistenceService _persistence = new();
+    private readonly MetadataAndCoverService _metadataService = new();
+    private readonly FolderWatchService _folderWatch = new();
+    private readonly AudioAnalysisService _analysis = new();
+    private readonly AudioPlayerService _player = new();
+    private readonly Random _random = new();
+    private readonly CancellationTokenSource _cts = new();
+
+    public LocalizationService Loc => LocalizationService.Instance;
+    public FftProcessor Fft => _player.Fft;
+
+    public AppSettings Settings { get; }
+    public ObservableCollection<TrackItem> AllTracks { get; } = [];
+    public ObservableCollection<TrackItem> FilteredTracks { get; } = [];
+    public ObservableCollection<AlbumGroup> Albums { get; } = [];
+    public ObservableCollection<TrackItem> SelectedAlbumTracks { get; } = [];
+    public ObservableCollection<PlaylistModel> Playlists { get; } = [];
+    public ObservableCollection<PlaylistSidebarItem> PlaylistItems { get; } = [];
+    public ObservableCollection<TrackItem> SelectedPlaylistTracks { get; } = [];
+    public ObservableCollection<TrackItem> RecentlyAddedTracks { get; } = [];
+    public ObservableCollection<HistoryEntry> HistoryEntries { get; } = [];
+    public ObservableCollection<string> WatchedFolders { get; } = [];
+    public ObservableCollection<EqBandViewModel> EqBands { get; } = [];
+    public ObservableCollection<TrackItem> LufsChartTracks { get; } = [];
+    public ObservableCollection<SortOptionItem> LocalizedSortOptions { get; } = [];
+    public ObservableCollection<TrackPickerRow> TrackPickerCandidates { get; } = [];
+    public ObservableCollection<LyricLine> LyricLines { get; } = [];
+
+    private List<TrackItem> _activeQueue = [];
+    private readonly List<TrackItem> _shuffleHistory = [];
+    private bool _suppressEqPresetSwitch;
+    private bool _suppressSortSync;
+    private bool _isSeekingFromUi;
+    private DateTime _seekGraceUntilUtc = DateTime.MinValue;
+    private CancellationTokenSource? _toastCts;
+
+    // Navigation & Filtering
+    [ObservableProperty] private string _activeNav = "Albums";
+    [ObservableProperty] private string _activeFilter = "All";
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private AlbumGroup? _selectedAlbum;
+    [ObservableProperty] private PlaylistModel? _selectedPlaylist;
+    [ObservableProperty] private PlaylistSidebarItem? _selectedPlaylistItem;
+    [ObservableProperty] private string _newPlaylistName = string.Empty;
+    [ObservableProperty] private string _renamePlaylistText = string.Empty;
+    [ObservableProperty] private bool _isRenamingPlaylist;
+
+    // Track Picker Modal & Drag/Drop & Toast
+    [ObservableProperty] private bool _isTrackPickerOpen;
+    [ObservableProperty] private string _trackPickerSearch = string.Empty;
+    [ObservableProperty] private bool _isDragOver;
+    [ObservableProperty] private string _toastMessage = string.Empty;
+    [ObservableProperty] private bool _isToastVisible;
+
+    // Sorting
+    [ObservableProperty] private LibrarySortField _sortField = LibrarySortField.DateAdded;
+    [ObservableProperty] private SortOptionItem? _selectedSortOption;
+    [ObservableProperty] private bool _sortDescending = true;
+
+    // Transport State
+    [ObservableProperty] private TrackItem? _currentTrack;
+    [ObservableProperty] private bool _isPlaying;
+    [ObservableProperty] private double _positionSeconds;
+    [ObservableProperty] private double _durationSeconds = 1;
+    [ObservableProperty] private double _volumePercent = 72;
+    [ObservableProperty] private bool _isMuted;
+    [ObservableProperty] private RepeatMode _repeatMode = RepeatMode.All;
+    [ObservableProperty] private bool _isShuffle;
+
+    // DSP & Analysis State
+    [ObservableProperty] private bool _silenceTrimmingEnabled = true;
+    [ObservableProperty] private double _silenceThresholdDb = -42.0;
+    [ObservableProperty] private bool _autoLufsEnabled = true;
+    [ObservableProperty] private bool _microCrossfadeEnabled = true;
+    [ObservableProperty] private string _activeEqPreset = "Flat";
+    [ObservableProperty] private string _activeRoomProfile = "Flat Room";
+    [ObservableProperty] private VisualizerMode _visualizerMode = VisualizerMode.SpectrumBars;
+    [ObservableProperty] private bool _showLyricsPanel;
+    [ObservableProperty] private bool _hasLyrics;
+    [ObservableProperty] private string _lyricsStatusText = "Нет .lrc файла рядом с треком";
+
+    // Appearance & Language
+    [ObservableProperty] private bool _isDarkTheme;
+    [ObservableProperty] private bool _isRussian = true;
+
+    // Computed Helpers
+    public bool IsNavListenNow => ActiveNav == "ListenNow";
+    public bool IsNavLibrary => ActiveNav == "Library";
+    public bool IsNavAlbums => ActiveNav == "Albums";
+    public bool IsNavPlaylists => ActiveNav == "Playlists";
+    public bool IsNavAudioLab => ActiveNav == "AudioLab";
+    public bool IsNavSettings => ActiveNav == "Settings";
+
+    public bool HasDemoTracks => AllTracks.Any(t => t.FilePath.Contains("SampleMusic", StringComparison.OrdinalIgnoreCase));
+    public bool HasSelectedPlaylist => SelectedPlaylist is not null;
+    public bool IsSelectedPlaylistEmpty => SelectedPlaylist is not null && SelectedPlaylistTracks.Count == 0;
+
+    public string? SelectedPlaylistCoverPath =>
+        !string.IsNullOrWhiteSpace(SelectedPlaylist?.CustomCoverPath) && File.Exists(SelectedPlaylist.CustomCoverPath)
+            ? SelectedPlaylist.CustomCoverPath
+            : SelectedPlaylistTracks.FirstOrDefault(t => !string.IsNullOrEmpty(t.CoverPath))?.CoverPath
+              ?? AllTracks.FirstOrDefault()?.CoverPath;
+
+    public string SelectedPlaylistStatsText
+    {
+        get
+        {
+            if (SelectedPlaylist is null) return string.Empty;
+            int count = SelectedPlaylistTracks.Count;
+            double totalSec = SelectedPlaylistTracks.Sum(t => t.DurationSeconds);
+            string avgLufs = count > 0
+                ? $"{SelectedPlaylistTracks.Average(t => t.IntegratedLufs).ToString("F1", CultureInfo.InvariantCulture)} LUFS"
+                : "-14.0 LUFS";
+            return $"{count} {Loc["TracksCountSuffix"]} • {TrackItem.FormatTime(totalSec)} • {avgLufs}";
+        }
+    }
+
+    public string ElapsedTimeText => TrackItem.FormatTime(PositionSeconds);
+    public string TotalTimeText => TrackItem.FormatTime(DurationSeconds);
+    public double CurrentProgressRatio => DurationSeconds > 0 ? Math.Clamp(PositionSeconds / DurationSeconds, 0, 1) : 0;
+
+    public string AverageLufsText
+    {
+        get
+        {
+            var src = LufsChartTracks.Count > 0 ? LufsChartTracks : AllTracks;
+            if (src.Count == 0) return "-14.0 LUFS";
+            return $"{src.Average(t => t.IntegratedLufs).ToString("F1", CultureInfo.InvariantCulture)} LUFS";
+        }
+    }
+
+    public string CurrentTrimmedSummary => CurrentTrack is null
+        ? "0.0 s"
+        : $"-{CurrentTrack.TrimmedSilenceSeconds.ToString("F1", CultureInfo.InvariantCulture)} s";
+
+    public string RepeatLabel => RepeatMode switch
+    {
+        RepeatMode.One => "1",
+        RepeatMode.All => "∞",
+        _ => ""
+    };
+
+    public string SortDirectionIcon => SortDescending ? "↓" : "↑";
+    public string LanguageBadge => IsRussian ? "RU" : "EN";
+
+    public MainWindowViewModel()
+    {
+        Settings = _persistence.LoadSettings();
+        _volumePercent = Math.Clamp(Settings.Volume * 100.0, 0, 100);
+        _isMuted = Settings.IsMuted;
+        _repeatMode = Settings.RepeatMode;
+        _isShuffle = Settings.IsShuffle;
+        _silenceTrimmingEnabled = Settings.SilenceTrimmingEnabled;
+        _silenceThresholdDb = Settings.SilenceThresholdDb;
+        _autoLufsEnabled = Settings.AutoLufsEnabled;
+        _microCrossfadeEnabled = Settings.MicroCrossfadeEnabled;
+        _activeEqPreset = Settings.ActiveEqPreset;
+        _activeRoomProfile = string.IsNullOrWhiteSpace(Settings.ActiveRoomProfile) ? "Flat Room" : Settings.ActiveRoomProfile;
+        _visualizerMode = Settings.VisualizerMode;
+        _sortField = Settings.SortField;
+        _sortDescending = Settings.SortDescending;
+        _isDarkTheme = string.Equals(Settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase);
+        _isRussian = !string.Equals(Settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
+
+        Loc.SetLanguage(Settings.Language);
+        ThemePaletteService.ApplyTheme(Settings.Theme);
+        _player.UpdateSettings(Settings);
+
+        for (int i = 0; i < 10; i++)
+        {
+            float g = i < Settings.EqGains.Length ? Settings.EqGains[i] : 0f;
+            EqBands.Add(new EqBandViewModel(i, EqPreset.FrequencyLabels[i], g, OnEqBandChanged));
+        }
+
+        RebuildLocalizedSortOptions();
+        LoadInitialData();
+
+        _player.PositionUpdated += OnPlayerPositionUpdated;
+        _player.PlayStateChanged += OnPlayerStateChanged;
+        _player.TrackEnded += OnPlayerTrackEnded;
+        _folderWatch.FilesDetected += OnWatchedFilesDetected;
+    }
+
+    private void RebuildLocalizedSortOptions()
+    {
+        _suppressSortSync = true;
+        LocalizedSortOptions.Clear();
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.DateAdded, Loc["SortDateAdded"]));
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.Title, Loc["SortTitle"]));
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.Artist, Loc["SortArtist"]));
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.Album, Loc["SortAlbum"]));
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.Duration, Loc["SortDuration"]));
+        LocalizedSortOptions.Add(new SortOptionItem(LibrarySortField.Loudness, Loc["SortLoudness"]));
+        SelectedSortOption = LocalizedSortOptions.FirstOrDefault(o => o.Field == SortField) ?? LocalizedSortOptions[0];
+        _suppressSortSync = false;
+    }
+
+    private void LoadInitialData()
+    {
+        var loadedTracks = _persistence.LoadLibrary();
+        var loadedPlaylists = _persistence.LoadPlaylists();
+        var loadedHistory = _persistence.LoadHistory();
+
+        DemoLibrarySeeder.SeedIfEmpty(loadedTracks, loadedPlaylists);
+
+        foreach (var t in loadedTracks)
+        {
+            if (!File.Exists(t.FilePath))
+                continue;
+            if (string.IsNullOrWhiteSpace(t.CoverPath) || !File.Exists(t.CoverPath))
+                t.CoverPath = MetadataAndCoverService.EnsureCoverImage(t.FilePath, t.Album, t.Artist, null);
+            AllTracks.Add(t);
+        }
+
+        foreach (var p in loadedPlaylists)
+            Playlists.Add(p);
+
+        foreach (var h in loadedHistory.OrderByDescending(x => x.PlayedAt).Take(100))
+            HistoryEntries.Add(h);
+
+        foreach (var folder in Settings.WatchedFolders.Where(Directory.Exists))
+            WatchedFolders.Add(folder);
+
+        if (Playlists.Count > 0)
+            SelectedPlaylist = Playlists[0];
+
+        RebuildViews();
+
+        if (!string.IsNullOrWhiteSpace(Settings.LastTrackPath))
+            CurrentTrack = AllTracks.FirstOrDefault(t => string.Equals(t.FilePath, Settings.LastTrackPath, StringComparison.OrdinalIgnoreCase));
+
+        CurrentTrack ??= AllTracks.FirstOrDefault();
+        if (CurrentTrack is not null)
+        {
+            DurationSeconds = CurrentTrack.DurationSeconds;
+            CurrentTrack.IsCurrent = true;
+        }
+
+        _persistence.SaveLibrary(AllTracks);
+        _persistence.SavePlaylists(Playlists);
+
+        _folderWatch.UpdateWatchedFolders(WatchedFolders);
+        _ = StartupBackgroundTasksAsync();
+    }
+
+    private async Task StartupBackgroundTasksAsync()
+    {
+        if (WatchedFolders.Count > 0)
+        {
+            var found = await Task.Run(() => FolderWatchService.ScanFolders(WatchedFolders), _cts.Token);
+            if (found.Count > 0)
+                await Dispatcher.UIThread.InvokeAsync(() => ImportFilePathsAsync(found));
+        }
+
+        var unanalyzed = AllTracks.Where(t => !t.IsAnalyzed || t.WaveformPeaks.Length == 0).ToList();
+        await AnalyzeTracksAsync(unanalyzed);
+    }
+
+    private async Task AnalyzeTracksAsync(IReadOnlyList<TrackItem> tracks)
+    {
+        if (tracks.Count == 0)
+            return;
+
+        foreach (var track in tracks)
+        {
+            if (_cts.IsCancellationRequested)
+                break;
+
+            try
+            {
+                var res = await _analysis.AnalyzeTrackAsync(track.FilePath, SilenceThresholdDb, _cts.Token);
+                if (res is null)
+                    continue;
+
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    track.IntegratedLufs = res.IntegratedLufs;
+                    track.TrimStartSeconds = res.TrimStartSeconds;
+                    track.TrimEndSeconds = res.TrimEndSeconds;
+                    if (track.DurationSeconds <= 0)
+                        track.DurationSeconds = res.DurationSeconds;
+                    track.WaveformPeaks = res.WaveformPeaks;
+                    track.EstimatedBpm = res.EstimatedBpm;
+                    track.EnergyScore = res.EnergyScore;
+                    track.IsAnalyzed = true;
+
+                    if (ReferenceEquals(track, CurrentTrack))
+                    {
+                        DurationSeconds = track.DurationSeconds;
+                        OnPropertyChanged(nameof(CurrentTrimmedSummary));
+                    }
+                    OnPropertyChanged(nameof(AverageLufsText));
+                    OnPropertyChanged(nameof(SelectedPlaylistStatsText));
+                });
+            }
+            catch
+            {
+                // Skip corrupt or unsupported files gracefully.
+            }
+        }
+
+        _persistence.ScheduleSaveLibrary(AllTracks);
+    }
+
+    // Navigation & Filtering
+    partial void OnActiveNavChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsNavListenNow));
+        OnPropertyChanged(nameof(IsNavLibrary));
+        OnPropertyChanged(nameof(IsNavAlbums));
+        OnPropertyChanged(nameof(IsNavPlaylists));
+        OnPropertyChanged(nameof(IsNavAudioLab));
+        OnPropertyChanged(nameof(IsNavSettings));
+        RefreshLufsChart();
+    }
+
+    partial void OnActiveFilterChanged(string value) => RebuildViews();
+    partial void OnSearchQueryChanged(string value) => RebuildViews();
+    partial void OnTrackPickerSearchChanged(string value) => RefreshTrackPickerCandidates();
+
+    partial void OnSelectedSortOptionChanged(SortOptionItem? value)
+    {
+        if (_suppressSortSync || value is null) return;
+        SortField = value.Field;
+    }
+
+    partial void OnSortFieldChanged(LibrarySortField value)
+    {
+        Settings.SortField = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        RebuildViews();
+    }
+
+    partial void OnSortDescendingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SortDirectionIcon));
+        Settings.SortDescending = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        RebuildViews();
+    }
+
+    partial void OnSelectedAlbumChanged(AlbumGroup? value)
+    {
+        foreach (var a in Albums)
+            a.IsSelected = ReferenceEquals(a, value);
+
+        SelectedAlbumTracks.Clear();
+        if (value is not null)
+        {
+            int idx = 1;
+            foreach (var t in value.Tracks.OrderBy(x => x.TrackNumber == 0 ? int.MaxValue : x.TrackNumber).ThenBy(x => x.Title))
+            {
+                t.DisplayIndex = idx++;
+                SelectedAlbumTracks.Add(t);
+            }
+        }
+        RefreshLufsChart();
+    }
+
+    partial void OnSelectedPlaylistItemChanged(PlaylistSidebarItem? value)
+    {
+        if (value is not null && !ReferenceEquals(SelectedPlaylist, value.Playlist))
+            SelectedPlaylist = value.Playlist;
+    }
+
+    partial void OnSelectedPlaylistChanged(PlaylistModel? value)
+    {
+        IsRenamingPlaylist = false;
+        SelectedPlaylistItem = PlaylistItems.FirstOrDefault(p => ReferenceEquals(p.Playlist, value));
+        RefreshSelectedPlaylistTracks();
+        if (value is not null)
+            RenamePlaylistText = value.Name;
+        OnPropertyChanged(nameof(HasSelectedPlaylist));
+        RefreshLufsChart();
+    }
+
+    private void RebuildViews()
+    {
+        string q = SearchQuery.Trim();
+        var baseTracks = AllTracks.AsEnumerable();
+
+        if (ActiveFilter == "Favorites")
+            baseTracks = baseTracks.Where(t => t.IsFavorite);
+        else if (ActiveFilter == "Recent")
+            baseTracks = baseTracks.OrderByDescending(t => t.DateAdded).Take(20);
+
+        if (!string.IsNullOrEmpty(q))
+        {
+            baseTracks = baseTracks.Where(t =>
+                t.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Artist.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Album.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        IOrderedEnumerable<TrackItem> sorted = SortField switch
+        {
+            LibrarySortField.Title => SortDescending ? baseTracks.OrderByDescending(t => t.Title) : baseTracks.OrderBy(t => t.Title),
+            LibrarySortField.Artist => SortDescending ? baseTracks.OrderByDescending(t => t.Artist) : baseTracks.OrderBy(t => t.Artist),
+            LibrarySortField.Album => SortDescending ? baseTracks.OrderByDescending(t => t.Album) : baseTracks.OrderBy(t => t.Album),
+            LibrarySortField.Duration => SortDescending ? baseTracks.OrderByDescending(t => t.DurationSeconds) : baseTracks.OrderBy(t => t.DurationSeconds),
+            LibrarySortField.Loudness => SortDescending ? baseTracks.OrderByDescending(t => t.IntegratedLufs) : baseTracks.OrderBy(t => t.IntegratedLufs),
+            _ => SortDescending ? baseTracks.OrderByDescending(t => t.DateAdded) : baseTracks.OrderBy(t => t.DateAdded)
+        };
+
+        var filteredList = sorted.ToList();
+        FilteredTracks.Clear();
+        for (int i = 0; i < filteredList.Count; i++)
+        {
+            filteredList[i].DisplayIndex = i + 1;
+            FilteredTracks.Add(filteredList[i]);
+        }
+
+        RecentlyAddedTracks.Clear();
+        foreach (var t in AllTracks.OrderByDescending(t => t.DateAdded).Take(12))
+            RecentlyAddedTracks.Add(t);
+
+        string? prevAlbum = SelectedAlbum?.AlbumTitle;
+        Albums.Clear();
+        var grouped = filteredList
+            .GroupBy(t => string.IsNullOrWhiteSpace(t.Album) ? "Singles" : t.Album,
+                     (albumName, grp) =>
+                     {
+                         var list = grp.OrderBy(x => x.TrackNumber == 0 ? int.MaxValue : x.TrackNumber).ToList();
+                         var ag = new AlbumGroup
+                         {
+                             AlbumTitle = albumName,
+                             Artist = list[0].Artist,
+                             CoverPath = list.FirstOrDefault(x => !string.IsNullOrEmpty(x.CoverPath))?.CoverPath,
+                             LatestDateAdded = list.Max(x => x.DateAdded),
+                             HasFavorites = list.Any(x => x.IsFavorite)
+                         };
+                         foreach (var tr in list) ag.Tracks.Add(tr);
+                         return ag;
+                     })
+            .OrderByDescending(a => a.LatestDateAdded);
+
+        foreach (var ag in grouped)
+            Albums.Add(ag);
+
+        SelectedAlbum = Albums.FirstOrDefault(a => a.AlbumTitle == prevAlbum) ?? Albums.FirstOrDefault();
+        RefreshPlaylistSidebar();
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        OnPropertyChanged(nameof(HasDemoTracks));
+    }
+
+    private void RefreshPlaylistSidebar()
+    {
+        var lookup = AllTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+        PlaylistItems.Clear();
+        foreach (var pl in Playlists)
+        {
+            string? cover = null;
+            int count = 0;
+            foreach (var p in pl.TrackPaths)
+            {
+                if (lookup.TryGetValue(p, out var tr))
+                {
+                    count++;
+                    cover ??= tr.CoverPath;
+                }
+            }
+            string? customCover = !string.IsNullOrWhiteSpace(pl.CustomCoverPath) && File.Exists(pl.CustomCoverPath)
+                ? pl.CustomCoverPath
+                : null;
+            PlaylistItems.Add(new PlaylistSidebarItem(pl, customCover ?? cover ?? AllTracks.FirstOrDefault()?.CoverPath, count));
+        }
+        SelectedPlaylistItem = PlaylistItems.FirstOrDefault(i => ReferenceEquals(i.Playlist, SelectedPlaylist));
+    }
+
+    private void RefreshSelectedPlaylistTracks()
+    {
+        SelectedPlaylistTracks.Clear();
+        if (SelectedPlaylist is not null)
+        {
+            var lookup = AllTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+            int idx = 1;
+            foreach (var path in SelectedPlaylist.TrackPaths)
+            {
+                if (lookup.TryGetValue(path, out var track))
+                {
+                    track.DisplayIndex = idx++;
+                    SelectedPlaylistTracks.Add(track);
+                }
+            }
+        }
+
+        OnPropertyChanged(nameof(IsSelectedPlaylistEmpty));
+        OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
+        OnPropertyChanged(nameof(SelectedPlaylistStatsText));
+        if (IsTrackPickerOpen)
+            RefreshTrackPickerCandidates();
+    }
+
+    private void RefreshLufsChart()
+    {
+        LufsChartTracks.Clear();
+        IEnumerable<TrackItem> source = ActiveNav switch
+        {
+            "Playlists" when SelectedPlaylistTracks.Count > 0 => SelectedPlaylistTracks,
+            _ => FilteredTracks.Count > 0 ? FilteredTracks : AllTracks
+        };
+
+        foreach (var t in source.Take(20))
+            LufsChartTracks.Add(t);
+
+        OnPropertyChanged(nameof(AverageLufsText));
+    }
+
+    public void ShowToast(string message)
+    {
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+
+        ToastMessage = message;
+        IsToastVisible = true;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2600, token);
+                await Dispatcher.UIThread.InvokeAsync(() => IsToastVisible = false);
+            }
+            catch (TaskCanceledException) { }
+        }, token);
+    }
+
+    // Commands
+    [RelayCommand]
+    private void Navigate(string tab) => ActiveNav = tab;
+
+    [RelayCommand]
+    private void SetFilter(string filter) => ActiveFilter = filter;
+
+    [RelayCommand]
+    private void ToggleSortDirection() => SortDescending = !SortDescending;
+
+    [RelayCommand]
+    private void SelectAlbum(AlbumGroup album) => SelectedAlbum = album;
+
+    [RelayCommand]
+    private void PlayAlbum(AlbumGroup album)
+    {
+        SelectedAlbum = album;
+        if (SelectedAlbumTracks.Count > 0)
+            PlayTrackFromContext(SelectedAlbumTracks[0], SelectedAlbumTracks);
+    }
+
+    [RelayCommand]
+    private void PlayTrack(TrackItem? track)
+    {
+        if (track is null)
+            return;
+
+        IEnumerable<TrackItem> queue = ActiveNav switch
+        {
+            "Playlists" when SelectedPlaylistTracks.Contains(track) => SelectedPlaylistTracks,
+            "Albums" when SelectedAlbumTracks.Contains(track) => SelectedAlbumTracks,
+            _ => FilteredTracks.Count > 0 ? FilteredTracks : AllTracks
+        };
+        PlayTrackFromContext(track, queue);
+    }
+
+    [RelayCommand]
+    private void PlayFromHistory(HistoryEntry entry)
+    {
+        var track = AllTracks.FirstOrDefault(t => string.Equals(t.FilePath, entry.TrackPath, StringComparison.OrdinalIgnoreCase));
+        if (track is not null)
+            PlayTrack(track);
+    }
+
+    public void PlayTrackFromContext(TrackItem track, IEnumerable<TrackItem> contextQueue, bool fromCrossfade = false)
+    {
+        if (!File.Exists(track.FilePath))
+            return;
+
+        _activeQueue = contextQueue.ToList();
+        if (_activeQueue.Count == 0)
+            _activeQueue = AllTracks.ToList();
+
+        if (CurrentTrack is not null)
+        {
+            CurrentTrack.IsPlaying = false;
+            CurrentTrack.IsCurrent = false;
+        }
+
+        CurrentTrack = track;
+        CurrentTrack.IsCurrent = true;
+        CurrentTrack.IsPlaying = true;
+        DurationSeconds = Math.Max(0.1, track.DurationSeconds);
+        PositionSeconds = SilenceTrimmingEnabled ? track.TrimStartSeconds : 0;
+
+        OnPropertyChanged(nameof(ElapsedTimeText));
+        OnPropertyChanged(nameof(TotalTimeText));
+        OnPropertyChanged(nameof(CurrentProgressRatio));
+        OnPropertyChanged(nameof(CurrentTrimmedSummary));
+
+        _player.PlayTrack(track, fromCrossfade);
+        LoadLyricsForTrack(track);
+
+        Settings.LastTrackPath = track.FilePath;
+        _persistence.ScheduleSaveSettings(Settings);
+
+        RecordHistory(track);
+    }
+
+    private void RecordHistory(TrackItem track)
+    {
+        var entry = new HistoryEntry
+        {
+            TrackPath = track.FilePath,
+            Title = track.Title,
+            Artist = track.Artist,
+            CoverPath = track.CoverPath,
+            PlayedAt = DateTime.UtcNow
+        };
+        HistoryEntries.Insert(0, entry);
+        while (HistoryEntries.Count > 100)
+            HistoryEntries.RemoveAt(HistoryEntries.Count - 1);
+
+        _persistence.SaveHistory(HistoryEntries);
+    }
+
+    [RelayCommand]
+    private void TogglePlayPause()
+    {
+        if (CurrentTrack is null)
+        {
+            var first = FilteredTracks.FirstOrDefault() ?? AllTracks.FirstOrDefault();
+            if (first is not null)
+                PlayTrack(first);
+            return;
+        }
+
+        if (IsPlaying)
+        {
+            _player.Pause();
+        }
+        else
+        {
+            if (_player.CurrentTimeSeconds <= 0.01 && PositionSeconds <= 0.01)
+                _player.PlayTrack(CurrentTrack);
+            else
+                _player.Resume();
+        }
+    }
+
+    [RelayCommand]
+    private void StopPlayback()
+    {
+        _player.Stop();
+        if (CurrentTrack is not null)
+            CurrentTrack.IsPlaying = false;
+    }
+
+    [RelayCommand]
+    private void NextTrack() => AdvanceTrack(fromAutoEnd: false);
+
+    [RelayCommand]
+    private void PreviousTrack()
+    {
+        if (CurrentTrack is null || _activeQueue.Count == 0)
+            return;
+
+        if (PositionSeconds > 3.5)
+        {
+            SeekTo(SilenceTrimmingEnabled ? CurrentTrack.TrimStartSeconds : 0);
+            return;
+        }
+
+        if (IsShuffle && _shuffleHistory.Count > 0)
+        {
+            var prev = _shuffleHistory[^1];
+            _shuffleHistory.RemoveAt(_shuffleHistory.Count - 1);
+            PlayTrackFromContext(prev, _activeQueue);
+            return;
+        }
+
+        int idx = _activeQueue.IndexOf(CurrentTrack);
+        int prevIdx = idx <= 0 ? _activeQueue.Count - 1 : idx - 1;
+        PlayTrackFromContext(_activeQueue[prevIdx], _activeQueue);
+    }
+
+    private void AdvanceTrack(bool fromAutoEnd)
+    {
+        if (_activeQueue.Count == 0)
+            _activeQueue = AllTracks.ToList();
+        if (_activeQueue.Count == 0)
+            return;
+
+        if (fromAutoEnd && RepeatMode == RepeatMode.One && CurrentTrack is not null)
+        {
+            PlayTrackFromContext(CurrentTrack, _activeQueue, fromCrossfade: MicroCrossfadeEnabled);
+            return;
+        }
+
+        if (IsShuffle && _activeQueue.Count > 1)
+        {
+            if (CurrentTrack is not null)
+                _shuffleHistory.Add(CurrentTrack);
+
+            var candidates = _activeQueue.Where(t => !ReferenceEquals(t, CurrentTrack)).ToList();
+            var pick = candidates[_random.Next(candidates.Count)];
+            PlayTrackFromContext(pick, _activeQueue, fromCrossfade: fromAutoEnd && MicroCrossfadeEnabled);
+            return;
+        }
+
+        int idx = CurrentTrack is not null ? _activeQueue.IndexOf(CurrentTrack) : -1;
+        int nextIdx = idx + 1;
+        if (nextIdx >= _activeQueue.Count)
+        {
+            if (fromAutoEnd && RepeatMode == RepeatMode.Off)
+            {
+                StopPlayback();
+                return;
+            }
+            nextIdx = 0;
+        }
+
+        PlayTrackFromContext(_activeQueue[nextIdx], _activeQueue, fromCrossfade: fromAutoEnd && MicroCrossfadeEnabled);
+    }
+
+    public void BeginSeek() => _isSeekingFromUi = true;
+
+    public void EndSeek(double seconds)
+    {
+        _isSeekingFromUi = false;
+        SeekTo(seconds);
+    }
+
+    public void SeekTo(double seconds)
+    {
+        PositionSeconds = Math.Clamp(seconds, 0, Math.Max(0, DurationSeconds));
+        _seekGraceUntilUtc = DateTime.UtcNow.AddMilliseconds(250);
+        _player.Seek(PositionSeconds);
+        OnPropertyChanged(nameof(ElapsedTimeText));
+        OnPropertyChanged(nameof(CurrentProgressRatio));
+    }
+
+    public void SeekRelative(double deltaSeconds) => SeekTo(PositionSeconds + deltaSeconds);
+
+    [RelayCommand]
+    private void ToggleMute() => IsMuted = !IsMuted;
+
+    [RelayCommand]
+    private void ToggleShuffle() => IsShuffle = !IsShuffle;
+
+    [RelayCommand]
+    private void CycleRepeat()
+    {
+        RepeatMode = RepeatMode switch
+        {
+            RepeatMode.Off => RepeatMode.All,
+            RepeatMode.All => RepeatMode.One,
+            _ => RepeatMode.Off
+        };
+    }
+
+    [RelayCommand]
+    private void ToggleFavorite(TrackItem? track)
+    {
+        if (track is null) return;
+        track.IsFavorite = !track.IsFavorite;
+        _persistence.ScheduleSaveLibrary(AllTracks);
+        if (ActiveFilter == "Favorites")
+            RebuildViews();
+    }
+
+    [RelayCommand]
+    private void ToggleLanguage() => IsRussian = !IsRussian;
+
+    [RelayCommand]
+    private void ToggleTheme() => IsDarkTheme = !IsDarkTheme;
+
+    [RelayCommand]
+    private void SetTheme(string theme) => IsDarkTheme = string.Equals(theme, "Dark", StringComparison.OrdinalIgnoreCase);
+
+    [RelayCommand]
+    private void SetLanguage(string lang) => IsRussian = !string.Equals(lang, "EN", StringComparison.OrdinalIgnoreCase);
+
+    [RelayCommand]
+    private void ClearHistory()
+    {
+        HistoryEntries.Clear();
+        _persistence.SaveHistory(HistoryEntries);
+    }
+
+    [RelayCommand]
+    private void ClearDemoTracks()
+    {
+        var demos = AllTracks.Where(t => t.FilePath.Contains("SampleMusic", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (demos.Count == 0) return;
+
+        if (CurrentTrack is not null && demos.Contains(CurrentTrack))
+            StopPlayback();
+
+        foreach (var d in demos)
+            AllTracks.Remove(d);
+
+        var demoPaths = demos.Select(d => d.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in Playlists)
+            pl.TrackPaths.RemoveAll(p => demoPaths.Contains(p));
+
+        if (CurrentTrack is not null && !AllTracks.Contains(CurrentTrack))
+            CurrentTrack = AllTracks.FirstOrDefault();
+
+        _persistence.ScheduleSaveLibrary(AllTracks);
+        _persistence.ScheduleSavePlaylists(Playlists);
+        RebuildViews();
+        ShowToast(IsRussian ? "Демо-треки удалены" : "Demo tracks removed");
+    }
+
+    [RelayCommand]
+    private async Task ImportUserMusicFolderAsync()
+    {
+        string myMusic = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        if (string.IsNullOrWhiteSpace(myMusic) || !Directory.Exists(myMusic))
+        {
+            ShowToast(IsRussian ? "Папка «Музыка» не найдена" : "System Music folder not found");
+            return;
+        }
+
+        var found = await Task.Run(() => FolderWatchService.ScanFolders([myMusic]));
+        if (found.Count == 0)
+        {
+            ShowToast(IsRussian ? "В папке «Музыка» аудиофайлы не найдены" : "No audio files found in Music folder");
+            return;
+        }
+
+        await AddWatchedFolderAsync(myMusic);
+    }
+
+    // Playlist Management
+    [RelayCommand]
+    private void CreatePlaylist()
+    {
+        string name = string.IsNullOrWhiteSpace(NewPlaylistName)
+            ? $"{(IsRussian ? "Плейлист" : "Playlist")} {Playlists.Count + 1}"
+            : NewPlaylistName.Trim();
+
+        var pl = new PlaylistModel { Name = name };
+        Playlists.Add(pl);
+        RefreshPlaylistSidebar();
+        SelectedPlaylist = pl;
+        NewPlaylistName = string.Empty;
+        _persistence.ScheduleSavePlaylists(Playlists);
+        ShowToast(IsRussian ? $"Плейлист «{name}» создан" : $"Created playlist \"{name}\"");
+    }
+
+    [RelayCommand]
+    private void CreatePlaylistWithTrack(TrackItem? track)
+    {
+        if (track is null) return;
+        string name = $"{(IsRussian ? "Подборка" : "Mix")}: {track.Title}";
+        var pl = new PlaylistModel { Name = name, TrackPaths = [track.FilePath] };
+        Playlists.Add(pl);
+        RefreshPlaylistSidebar();
+        SelectedPlaylist = pl;
+        _persistence.ScheduleSavePlaylists(Playlists);
+        ShowToast(IsRussian ? $"Создан плейлист «{name}»" : $"Created \"{name}\"");
+    }
+
+    [RelayCommand]
+    private void StartRenamePlaylist()
+    {
+        if (SelectedPlaylist is null) return;
+        RenamePlaylistText = SelectedPlaylist.Name;
+        IsRenamingPlaylist = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmRenamePlaylist()
+    {
+        if (SelectedPlaylist is not null && !string.IsNullOrWhiteSpace(RenamePlaylistText))
+        {
+            SelectedPlaylist.Name = RenamePlaylistText.Trim();
+            RefreshPlaylistSidebar();
+            _persistence.ScheduleSavePlaylists(Playlists);
+        }
+        IsRenamingPlaylist = false;
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedPlaylist()
+    {
+        if (SelectedPlaylist is null) return;
+        string deletedName = SelectedPlaylist.Name;
+        int idx = Playlists.IndexOf(SelectedPlaylist);
+        Playlists.Remove(SelectedPlaylist);
+        RefreshPlaylistSidebar();
+        SelectedPlaylist = Playlists.Count > 0 ? Playlists[Math.Clamp(idx, 0, Playlists.Count - 1)] : null;
+        _persistence.ScheduleSavePlaylists(Playlists);
+        ShowToast(IsRussian ? $"Плейлист «{deletedName}» удалён" : $"Deleted \"{deletedName}\"");
+    }
+
+    [RelayCommand]
+    private void PlaySelectedPlaylist()
+    {
+        if (SelectedPlaylistTracks.Count > 0)
+            PlayTrackFromContext(SelectedPlaylistTracks[0], SelectedPlaylistTracks);
+    }
+
+    [RelayCommand]
+    private void ShufflePlaySelectedPlaylist()
+    {
+        if (SelectedPlaylistTracks.Count == 0) return;
+        IsShuffle = true;
+        var pick = SelectedPlaylistTracks[_random.Next(SelectedPlaylistTracks.Count)];
+        PlayTrackFromContext(pick, SelectedPlaylistTracks);
+    }
+
+    [RelayCommand]
+    private void AddTrackToSelectedPlaylist(TrackItem? track)
+    {
+        if (track is null) return;
+        if (SelectedPlaylist is null)
+        {
+            var pl = new PlaylistModel { Name = IsRussian ? "Мой плейлист" : "My Playlist" };
+            Playlists.Add(pl);
+            RefreshPlaylistSidebar();
+            SelectedPlaylist = pl;
+        }
+
+        AddTrackToSpecificPlaylist(track, SelectedPlaylist);
+    }
+
+    public void AddTrackToSpecificPlaylist(TrackItem track, PlaylistModel playlist)
+    {
+        if (!playlist.TrackPaths.Contains(track.FilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            playlist.TrackPaths.Add(track.FilePath);
+            RefreshPlaylistSidebar();
+            if (ReferenceEquals(playlist, SelectedPlaylist))
+                RefreshSelectedPlaylistTracks();
+            RefreshLufsChart();
+            _persistence.ScheduleSavePlaylists(Playlists);
+            ShowToast(IsRussian ? $"Добавлено в «{playlist.Name}»" : $"Added to \"{playlist.Name}\"");
+        }
+        else
+        {
+            ShowToast(IsRussian ? $"Уже в «{playlist.Name}»" : $"Already in \"{playlist.Name}\"");
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveTrackFromPlaylist(TrackItem? track)
+    {
+        if (track is null || SelectedPlaylist is null) return;
+        SelectedPlaylist.TrackPaths.RemoveAll(p => string.Equals(p, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        RefreshPlaylistSidebar();
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        _persistence.ScheduleSavePlaylists(Playlists);
+    }
+
+    public async Task SetTrackCoverFromFileAsync(TrackItem track, string imagePath, bool applyToWholeAlbum)
+    {
+        try
+        {
+            string? savedPath = await Task.Run(() => MetadataAndCoverService.ImportCustomCoverImage(imagePath));
+            if (string.IsNullOrEmpty(savedPath))
+            {
+                ShowToast(Loc["CoverErrorToast"]);
+                return;
+            }
+
+            if (applyToWholeAlbum && !string.IsNullOrWhiteSpace(track.Album))
+            {
+                foreach (var t in AllTracks.Where(x => string.Equals(x.Album, track.Album, StringComparison.OrdinalIgnoreCase)))
+                    t.CoverPath = savedPath;
+            }
+            else
+            {
+                track.CoverPath = savedPath;
+            }
+
+            RebuildViews();
+            OnPropertyChanged(nameof(CurrentTrack));
+            _persistence.ScheduleSaveLibrary(AllTracks);
+            ShowToast(Loc["CoverUpdatedToast"]);
+        }
+        catch
+        {
+            ShowToast(Loc["CoverErrorToast"]);
+        }
+    }
+
+    public async Task SetSelectedPlaylistCoverFromFileAsync(string imagePath)
+    {
+        if (SelectedPlaylist is null) return;
+        try
+        {
+            string? savedPath = await Task.Run(() => MetadataAndCoverService.ImportCustomCoverImage(imagePath));
+            if (string.IsNullOrEmpty(savedPath))
+            {
+                ShowToast(Loc["CoverErrorToast"]);
+                return;
+            }
+
+            SelectedPlaylist.CustomCoverPath = savedPath;
+            RefreshPlaylistSidebar();
+            OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
+            _persistence.ScheduleSavePlaylists(Playlists);
+            ShowToast(Loc["CoverUpdatedToast"]);
+        }
+        catch
+        {
+            ShowToast(Loc["CoverErrorToast"]);
+        }
+    }
+
+    [RelayCommand]
+    private void MovePlaylistTrackUp(TrackItem? track) => MovePlaylistTrack(track, -1);
+
+    [RelayCommand]
+    private void MovePlaylistTrackDown(TrackItem? track) => MovePlaylistTrack(track, +1);
+
+    private void MovePlaylistTrack(TrackItem? track, int delta)
+    {
+        if (track is null || SelectedPlaylist is null) return;
+        int idx = SelectedPlaylist.TrackPaths.FindIndex(p => string.Equals(p, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        int target = idx + delta;
+        if (idx < 0 || target < 0 || target >= SelectedPlaylist.TrackPaths.Count)
+            return;
+
+        (SelectedPlaylist.TrackPaths[idx], SelectedPlaylist.TrackPaths[target]) =
+            (SelectedPlaylist.TrackPaths[target], SelectedPlaylist.TrackPaths[idx]);
+
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        _persistence.ScheduleSavePlaylists(Playlists);
+    }
+
+    // In-App Track Picker Modal for Playlists
+    [RelayCommand]
+    private void OpenTrackPicker()
+    {
+        if (SelectedPlaylist is null)
+            CreatePlaylist();
+        TrackPickerSearch = string.Empty;
+        RefreshTrackPickerCandidates();
+        IsTrackPickerOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseTrackPicker() => IsTrackPickerOpen = false;
+
+    [RelayCommand]
+    private void ToggleTrackInSelectedPlaylist(TrackPickerRow? row)
+    {
+        if (row is null || SelectedPlaylist is null) return;
+        if (row.IsInPlaylist)
+        {
+            SelectedPlaylist.TrackPaths.RemoveAll(p => string.Equals(p, row.Track.FilePath, StringComparison.OrdinalIgnoreCase));
+            row.IsInPlaylist = false;
+        }
+        else
+        {
+            SelectedPlaylist.TrackPaths.Add(row.Track.FilePath);
+            row.IsInPlaylist = true;
+        }
+        RefreshPlaylistSidebar();
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        _persistence.ScheduleSavePlaylists(Playlists);
+    }
+
+    [RelayCommand]
+    private void AddAllFilteredToPlaylist()
+    {
+        if (SelectedPlaylist is null) return;
+        int added = 0;
+        foreach (var row in TrackPickerCandidates)
+        {
+            if (!row.IsInPlaylist)
+            {
+                SelectedPlaylist.TrackPaths.Add(row.Track.FilePath);
+                row.IsInPlaylist = true;
+                added++;
+            }
+        }
+        RefreshPlaylistSidebar();
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        _persistence.ScheduleSavePlaylists(Playlists);
+        if (added > 0)
+            ShowToast(IsRussian ? $"Добавлено треков: {added}" : $"Added {added} tracks");
+    }
+
+    private void RefreshTrackPickerCandidates()
+    {
+        TrackPickerCandidates.Clear();
+        var inSet = SelectedPlaylist?.TrackPaths.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        string q = TrackPickerSearch.Trim();
+        var source = string.IsNullOrEmpty(q)
+            ? AllTracks
+            : AllTracks.Where(t =>
+                t.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Artist.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Album.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var t in source)
+            TrackPickerCandidates.Add(new TrackPickerRow(t, inSet.Contains(t.FilePath)));
+    }
+
+    [RelayCommand]
+    private void RemoveTrackFromLibrary(TrackItem? track)
+    {
+        if (track is null) return;
+        if (ReferenceEquals(track, CurrentTrack))
+            StopPlayback();
+
+        AllTracks.Remove(track);
+        foreach (var pl in Playlists)
+            pl.TrackPaths.RemoveAll(p => string.Equals(p, track.FilePath, StringComparison.OrdinalIgnoreCase));
+
+        _persistence.ScheduleSaveLibrary(AllTracks);
+        _persistence.ScheduleSavePlaylists(Playlists);
+        RebuildViews();
+    }
+
+    // Equalizer & DSP
+    [RelayCommand]
+    private void ApplyEqPreset(string presetKey)
+    {
+        var preset = EqPreset.BuiltInPresets.FirstOrDefault(p => string.Equals(p.Key, presetKey, StringComparison.OrdinalIgnoreCase));
+        if (preset is null)
+            return;
+
+        _suppressEqPresetSwitch = true;
+        for (int i = 0; i < 10; i++)
+            EqBands[i].GainDb = preset.Gains[i];
+        _suppressEqPresetSwitch = false;
+
+        ActiveEqPreset = preset.Key;
+        SaveEqSettings();
+    }
+
+    [RelayCommand]
+    private void ResetEq() => ApplyEqPreset("Flat");
+
+    [RelayCommand]
+    private void ApplyRoomProfile(string profileKey)
+    {
+        var profile = EqPreset.RoomProfiles.FirstOrDefault(p => string.Equals(p.Key, profileKey, StringComparison.OrdinalIgnoreCase));
+        if (profile is null)
+            return;
+        ActiveRoomProfile = profile.Key;
+        SaveEqSettings();
+        ShowToast(IsRussian ? $"Профиль помещения: {profile.Key}" : $"Room profile: {profile.Key}");
+    }
+
+    [RelayCommand]
+    private void AutoSmartEq()
+    {
+        var track = CurrentTrack ?? AllTracks.FirstOrDefault();
+        if (track is null)
+        {
+            ApplyEqPreset("Flat");
+            return;
+        }
+
+        string chosen = (track.EstimatedBpm, track.EnergyScore, track.IntegratedLufs) switch
+        {
+            ( >= 122, >= 0.58, _) => "Electronic",
+            ( >= 112, >= 0.48, _) => "Rock",
+            ( <= 95, <= 0.42, _) => "Lo-Fi",
+            (_, _, <= -17.5) => "Acoustic",
+            _ => "Pop"
+        };
+
+        ApplyEqPreset(chosen);
+        ShowToast(IsRussian ? $"Умный EQ: выбран «{chosen}» ({track.EstimatedBpm:0} BPM)" : $"Smart EQ: {chosen} ({track.EstimatedBpm:0} BPM)");
+    }
+
+    [RelayCommand]
+    private void GenerateMoodPlaylist(string mood)
+    {
+        if (AllTracks.Count == 0)
+        {
+            ShowToast(IsRussian ? "Сначала добавьте треки в библиотеку" : "Add tracks to library first");
+            return;
+        }
+
+        List<TrackItem> picked;
+        string name;
+        switch (mood)
+        {
+            case "Energy":
+                name = IsRussian ? "⚡ Энергичный микс" : "⚡ High Energy Mix";
+                picked = AllTracks
+                    .OrderByDescending(t => t.EnergyScore * 0.65 + Math.Clamp((t.EstimatedBpm - 70) / 100.0, 0, 1) * 0.35)
+                    .Take(Math.Min(15, AllTracks.Count))
+                    .ToList();
+                break;
+            case "Chill":
+                name = IsRussian ? "🌙 Чилл и фокус" : "🌙 Chill & Focus";
+                picked = AllTracks
+                    .OrderBy(t => t.EnergyScore * 0.65 + Math.Clamp((t.EstimatedBpm - 70) / 100.0, 0, 1) * 0.35)
+                    .Take(Math.Min(15, AllTracks.Count))
+                    .ToList();
+                break;
+            default:
+                name = IsRussian ? "🎧 Баланс -14 LUFS" : "🎧 Balanced -14 LUFS";
+                picked = AllTracks
+                    .OrderBy(t => Math.Abs(t.IntegratedLufs - Settings.TargetLufs))
+                    .Take(Math.Min(15, AllTracks.Count))
+                    .ToList();
+                break;
+        }
+
+        var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+            Playlists.Remove(existing);
+
+        var pl = new PlaylistModel
+        {
+            Name = name,
+            TrackPaths = picked.Select(t => t.FilePath).ToList()
+        };
+        Playlists.Add(pl);
+        RefreshPlaylistSidebar();
+        SelectedPlaylist = pl;
+        ActiveNav = "Playlists";
+        _persistence.ScheduleSavePlaylists(Playlists);
+        ShowToast(IsRussian ? $"Собран плейлист «{name}» ({picked.Count} трек.)" : $"Generated \"{name}\" ({picked.Count} tracks)");
+    }
+
+    [RelayCommand]
+    private void ToggleLyricsPanel() => ShowLyricsPanel = !ShowLyricsPanel;
+
+    [RelayCommand]
+    private void SeekToLyric(LyricLine? line)
+    {
+        if (line is null) return;
+        SeekTo(line.TimeSeconds);
+    }
+
+    public void LoadLyricsForPath(string lrcPath)
+    {
+        var lines = LyricsService.ParseLrcFile(lrcPath);
+        LyricLines.Clear();
+        foreach (var l in lines)
+            LyricLines.Add(l);
+        HasLyrics = LyricLines.Count > 0;
+        LyricsStatusText = HasLyrics
+            ? System.IO.Path.GetFileName(lrcPath)
+            : (IsRussian ? "Файл .lrc не содержит таймкодов" : "No timestamps found in .lrc");
+        UpdateActiveLyricLine(PositionSeconds);
+    }
+
+    private void LoadLyricsForTrack(TrackItem? track)
+    {
+        LyricLines.Clear();
+        HasLyrics = false;
+        if (track is null)
+        {
+            LyricsStatusText = IsRussian ? "Выберите трек" : "Select a track";
+            return;
+        }
+
+        string? lrc = LyricsService.FindSidecarLrcPath(track.FilePath);
+        if (lrc is null)
+        {
+            LyricsStatusText = IsRussian ? "Нет .lrc файла рядом с треком" : "No .lrc file next to track";
+            return;
+        }
+
+        LoadLyricsForPath(lrc);
+    }
+
+    private void UpdateActiveLyricLine(double posSec)
+    {
+        if (LyricLines.Count == 0)
+            return;
+
+        int activeIdx = -1;
+        for (int i = 0; i < LyricLines.Count; i++)
+        {
+            if (LyricLines[i].TimeSeconds <= posSec + 0.15)
+                activeIdx = i;
+            else
+                break;
+        }
+
+        for (int i = 0; i < LyricLines.Count; i++)
+            LyricLines[i].IsActive = (i == activeIdx);
+    }
+
+    [RelayCommand]
+    private void SetVisualizerMode(string mode)
+    {
+        if (Enum.TryParse<VisualizerMode>(mode, out var parsed))
+            VisualizerMode = parsed;
+    }
+
+    [RelayCommand]
+    private void ReanalyzeAllTracks()
+    {
+        foreach (var t in AllTracks)
+            t.IsAnalyzed = false;
+        _ = AnalyzeTracksAsync(AllTracks.ToList());
+        ShowToast(IsRussian ? "Пересчёт LUFS и тишины..." : "Re-analyzing LUFS & silence...");
+    }
+
+    private void OnEqBandChanged(int index, float gainDb)
+    {
+        if (!_suppressEqPresetSwitch)
+            ActiveEqPreset = "Custom";
+        SaveEqSettings();
+    }
+
+    private void SaveEqSettings()
+    {
+        var gains = EqBands.Select(b => (float)b.GainDb).ToArray();
+        var room = EqPreset.RoomProfiles.FirstOrDefault(p => string.Equals(p.Key, ActiveRoomProfile, StringComparison.OrdinalIgnoreCase));
+        var combined = new float[10];
+        for (int i = 0; i < 10; i++)
+        {
+            float r = room is not null ? room.Gains[i] : 0f;
+            combined[i] = Math.Clamp(gains[i] + r, -12f, 12f);
+        }
+
+        _player.SetEqGains(combined);
+        Settings.EqGains = gains;
+        Settings.ActiveEqPreset = ActiveEqPreset;
+        Settings.ActiveRoomProfile = ActiveRoomProfile;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    // File & Folder Importing (supports Drag&Drop folders + optional target playlist)
+    public async Task ImportFilePathsAsync(IEnumerable<string> inputPaths, PlaylistModel? targetPlaylist = null)
+    {
+        var expandedFiles = new List<string>();
+        foreach (var p in inputPaths)
+        {
+            if (Directory.Exists(p))
+                expandedFiles.AddRange(await Task.Run(() => FolderWatchService.ScanFolders([p])));
+            else if (File.Exists(p) && MetadataAndCoverService.IsSupportedAudioFile(p))
+                expandedFiles.Add(p);
+        }
+
+        var existing = AllTracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedToLib = new List<TrackItem>();
+        var allImportedPaths = new List<string>();
+
+        foreach (var path in expandedFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            allImportedPaths.Add(path);
+            if (existing.Contains(path))
+                continue;
+
+            var meta = await Task.Run(() => _metadataService.ReadMetadata(path));
+            var track = new TrackItem
+            {
+                FilePath = path,
+                Title = meta.Title,
+                Artist = meta.Artist,
+                Album = meta.Album,
+                TrackNumber = meta.TrackNumber,
+                DurationSeconds = meta.DurationSeconds,
+                TrimEndSeconds = meta.DurationSeconds,
+                CoverPath = meta.CoverPath,
+                DateAdded = DateTime.UtcNow
+            };
+            AllTracks.Add(track);
+            addedToLib.Add(track);
+            existing.Add(path);
+        }
+
+        int addedToPlaylist = 0;
+        if (targetPlaylist is not null)
+        {
+            var plSet = targetPlaylist.TrackPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in allImportedPaths)
+            {
+                if (plSet.Add(p))
+                {
+                    targetPlaylist.TrackPaths.Add(p);
+                    addedToPlaylist++;
+                }
+            }
+            if (addedToPlaylist > 0)
+                _persistence.ScheduleSavePlaylists(Playlists);
+        }
+
+        if (addedToLib.Count > 0 || addedToPlaylist > 0)
+        {
+            RebuildViews();
+            if (addedToLib.Count > 0)
+                _persistence.ScheduleSaveLibrary(AllTracks);
+
+            if (targetPlaylist is not null && addedToPlaylist > 0)
+                ShowToast(IsRussian ? $"В «{targetPlaylist.Name}» добавлено: {addedToPlaylist}" : $"Added {addedToPlaylist} to \"{targetPlaylist.Name}\"");
+            else if (addedToLib.Count > 0)
+                ShowToast(IsRussian ? $"Добавлено треков: {addedToLib.Count}" : $"Imported {addedToLib.Count} tracks");
+
+            if (addedToLib.Count > 0)
+                await AnalyzeTracksAsync(addedToLib);
+        }
+        else if (expandedFiles.Count > 0)
+        {
+            ShowToast(IsRussian ? "Эти треки уже есть в библиотеке" : "Tracks are already in your library");
+        }
+    }
+
+    public async Task AddWatchedFolderAsync(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return;
+
+        if (!WatchedFolders.Contains(folderPath, StringComparer.OrdinalIgnoreCase))
+        {
+            WatchedFolders.Add(folderPath);
+            Settings.WatchedFolders = WatchedFolders.ToList();
+            _persistence.ScheduleSaveSettings(Settings);
+            _folderWatch.UpdateWatchedFolders(WatchedFolders);
+        }
+
+        var files = await Task.Run(() => FolderWatchService.ScanFolders([folderPath]));
+        await ImportFilePathsAsync(files);
+    }
+
+    [RelayCommand]
+    private void RemoveWatchedFolder(string folderPath)
+    {
+        WatchedFolders.Remove(folderPath);
+        Settings.WatchedFolders = WatchedFolders.ToList();
+        _persistence.ScheduleSaveSettings(Settings);
+        _folderWatch.UpdateWatchedFolders(WatchedFolders);
+    }
+
+    [RelayCommand]
+    private async Task RescanWatchedFoldersAsync()
+    {
+        if (WatchedFolders.Count == 0)
+            return;
+        var files = await Task.Run(() => FolderWatchService.ScanFolders(WatchedFolders));
+        await ImportFilePathsAsync(files);
+    }
+
+    private void OnWatchedFilesDetected(IReadOnlyList<string> paths)
+    {
+        Dispatcher.UIThread.Post(() => _ = ImportFilePathsAsync(paths));
+    }
+
+    // Property change hooks (debounced persistence!)
+    partial void OnVolumePercentChanged(double value)
+    {
+        double normalized = Math.Clamp(value / 100.0, 0, 1);
+        _player.SetVolume(normalized, IsMuted);
+        Settings.Volume = normalized;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnIsMutedChanged(bool value)
+    {
+        _player.SetVolume(Math.Clamp(VolumePercent / 100.0, 0, 1), value);
+        Settings.IsMuted = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnRepeatModeChanged(RepeatMode value)
+    {
+        OnPropertyChanged(nameof(RepeatLabel));
+        Settings.RepeatMode = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnIsShuffleChanged(bool value)
+    {
+        Settings.IsShuffle = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnSilenceTrimmingEnabledChanged(bool value)
+    {
+        Settings.SilenceTrimmingEnabled = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        _player.UpdateSettings(Settings);
+    }
+
+    partial void OnSilenceThresholdDbChanged(double value)
+    {
+        Settings.SilenceThresholdDb = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnAutoLufsEnabledChanged(bool value)
+    {
+        Settings.AutoLufsEnabled = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        _player.SetAutoLufs(value);
+    }
+
+    partial void OnMicroCrossfadeEnabledChanged(bool value)
+    {
+        Settings.MicroCrossfadeEnabled = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        _player.UpdateSettings(Settings);
+    }
+
+    partial void OnVisualizerModeChanged(VisualizerMode value)
+    {
+        Settings.VisualizerMode = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnIsDarkThemeChanged(bool value)
+    {
+        Settings.Theme = value ? "Dark" : "Light";
+        ThemePaletteService.ApplyTheme(Settings.Theme);
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnIsRussianChanged(bool value)
+    {
+        OnPropertyChanged(nameof(LanguageBadge));
+        Settings.Language = value ? "RU" : "EN";
+        Loc.SetLanguage(Settings.Language);
+        RebuildLocalizedSortOptions();
+        OnPropertyChanged(nameof(SelectedPlaylistStatsText));
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    private void OnPlayerPositionUpdated(double pos, double dur)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_isSeekingFromUi)
+                return;
+            if (DateTime.UtcNow < _seekGraceUntilUtc && Math.Abs(pos - PositionSeconds) > 0.75)
+                return;
+
+            PositionSeconds = pos;
+            UpdateActiveLyricLine(pos);
+            if (dur > 0)
+                DurationSeconds = dur;
+            OnPropertyChanged(nameof(ElapsedTimeText));
+            OnPropertyChanged(nameof(TotalTimeText));
+            OnPropertyChanged(nameof(CurrentProgressRatio));
+        });
+    }
+
+    private void OnPlayerStateChanged(bool playing)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            IsPlaying = playing;
+            if (CurrentTrack is not null)
+                CurrentTrack.IsPlaying = playing;
+        });
+    }
+
+    private void OnPlayerTrackEnded()
+    {
+        Dispatcher.UIThread.Post(() => AdvanceTrack(fromAutoEnd: true));
+    }
+
+    public void AdjustVolume(double deltaPercent) =>
+        VolumePercent = Math.Clamp(VolumePercent + deltaPercent, 0, 100);
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        _toastCts?.Cancel();
+        _folderWatch.Dispose();
+        _player.Dispose();
+        _analysis.Dispose();
+        _persistence.FlushPending(Settings, AllTracks, Playlists);
+        _persistence.Dispose();
+    }
+}
