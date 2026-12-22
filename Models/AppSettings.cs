@@ -1,0 +1,24 @@
+namespace NordicAirPlayer.Models;
+
+public sealed class AppSettings
+{
+    public double Volume { get; set; } = 0.72;
+    public bool IsMuted { get; set; }
+    public RepeatMode RepeatMode { get; set; } = RepeatMode.All;
+    public bool IsShuffle { get; set; }
+    public string Theme { get; set; } = "Light"; // "Light" (Nordic Air) | "Dark" (Nordic Night)
+    public string Language { get; set; } = "RU"; // "RU" | "EN"
+    public List<string> WatchedFolders { get; set; } = [];
+    public string ActiveEqPreset { get; set; } = "Flat";
+    public string ActiveRoomProfile { get; set; } = "Flat Room";
+    public float[] EqGains { get; set; } = new float[10];
+    public bool SilenceTrimmingEnabled { get; set; } = true;
+    public double SilenceThresholdDb { get; set; } = -42.0;
+    public bool AutoLufsEnabled { get; set; } = true;
+    public double TargetLufs { get; set; } = -14.0;
+    public bool MicroCrossfadeEnabled { get; set; } = true;
+    public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumBars;
+    public LibrarySortField SortField { get; set; } = LibrarySortField.DateAdded;
+    public bool SortDescending { get; set; } = true;
+    public string? LastTrackPath { get; set; }
+}
