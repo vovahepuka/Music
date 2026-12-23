@@ -5,16 +5,25 @@ using NordicAirPlayer.Models;
 
 namespace NordicAirPlayer.Services;
 
-public sealed record TelegramPlaylistEntry(string Name, List<string> TrackFileNames);
+public sealed record TelegramPlaylistEntry(
+    string Name,
+    List<string> TrackFileNames,
+    string? CoverFileId = null,
+    string? CoverFileName = null);
 
-public sealed record TelegramPlaylistBundle(DateTime UpdatedUtc, List<TelegramPlaylistEntry> Playlists);
+public sealed record TelegramPlaylistBundle(
+    DateTime UpdatedUtc,
+    List<TelegramPlaylistEntry> Playlists,
+    Dictionary<string, string>? PlaylistCovers = null);
 
 public sealed record TelegramCatalogTrack(
     string FileName,
     string Title,
     string Artist,
     string FileId,
-    long FileSize);
+    long FileSize,
+    string? CoverFileId = null,
+    string? CoverFileName = null);
 
 public sealed record TelegramLibraryCatalog(
     DateTime UpdatedUtc,
@@ -35,7 +44,8 @@ public sealed record TelegramSyncResult(
     List<string> SkippedTooLarge,
     TelegramPlaylistBundle? SyncedPlaylists,
     long NewLastUpdateId,
-    int NewlyDiscoveredCatalogTracks = 0);
+    int NewlyDiscoveredCatalogTracks = 0,
+    Dictionary<string, string>? TrackCoversByFileName = null);
 
 public sealed class TelegramSyncService
 {
@@ -196,6 +206,8 @@ public sealed class TelegramSyncService
         channelId = channelId.Trim();
         var downloaded = new List<string>();
         var skippedLarge = new List<string>();
+        var trackCovers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var playlistCovers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var newlyDownloadedCount = 0;
         var catalogDiscoveredCount = 0;
         TelegramPlaylistBundle? latestPlaylists = null;
@@ -215,7 +227,8 @@ public sealed class TelegramSyncService
             var pinnedCatalog = await TryFetchPinnedCatalogAsync(botToken, channelId, onStatus, ct);
             if (pinnedCatalog is not null)
             {
-                latestPlaylists = new TelegramPlaylistBundle(pinnedCatalog.UpdatedUtc, pinnedCatalog.Playlists);
+                await DownloadCatalogCoversAsync(botToken, pinnedCatalog, trackCovers, playlistCovers, onStatus, ct);
+                latestPlaylists = new TelegramPlaylistBundle(pinnedCatalog.UpdatedUtc, pinnedCatalog.Playlists, playlistCovers);
                 foreach (var entry in pinnedCatalog.Tracks)
                 {
                     if (!catalogByName.ContainsKey(entry.FileName))
@@ -349,13 +362,14 @@ public sealed class TelegramSyncService
             if (newlyDownloadedCount > 0) parts.Add($"скачано новых: {newlyDownloadedCount}");
             else if (downloaded.Count > 0) parts.Add($"в кэше: {downloaded.Count}");
             if (latestPlaylists is not null) parts.Add($"плейлисты ({latestPlaylists.Playlists.Count})");
+            if (trackCovers.Count + playlistCovers.Count > 0) parts.Add($"обложек: {trackCovers.Count + playlistCovers.Count}");
             if (skippedLarge.Count > 0) parts.Add($"пропущено > 20 МБ: {skippedLarge.Count}");
 
             string msg = parts.Count > 0
                 ? $"Синхронизация завершена: {string.Join(", ", parts)}."
                 : "Новых треков и плейлистов нет.";
 
-            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId, catalogDiscoveredCount);
+            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId, catalogDiscoveredCount, trackCovers);
         }
         catch (Exception ex)
         {
@@ -421,10 +435,38 @@ public sealed class TelegramSyncService
 
             SaveLocalCatalogTracks(merged.Values);
 
-            var playlistEntries = playlists.Select(p => new TelegramPlaylistEntry(
-                p.Name,
-                p.TrackPaths.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList()
-            )).ToList();
+            var playlistEntries = new List<TelegramPlaylistEntry>();
+            var uploadedCoverCache = new Dictionary<string, (string FileId, string FileName)>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var p in playlists)
+            {
+                string? coverFileId = null;
+                string? coverFileName = null;
+                if (!string.IsNullOrWhiteSpace(p.CustomCoverPath) && File.Exists(p.CustomCoverPath))
+                {
+                    if (uploadedCoverCache.TryGetValue(p.CustomCoverPath, out var cached))
+                    {
+                        coverFileId = cached.FileId;
+                        coverFileName = cached.FileName;
+                    }
+                    else
+                    {
+                        var cov = await UploadCoverImageAsync(botToken, channelId, p.CustomCoverPath, ct);
+                        if (cov.Ok && cov.FileId is not null && cov.FileName is not null)
+                        {
+                            coverFileId = cov.FileId;
+                            coverFileName = cov.FileName;
+                            uploadedCoverCache[p.CustomCoverPath] = (cov.FileId, cov.FileName);
+                        }
+                    }
+                }
+
+                playlistEntries.Add(new TelegramPlaylistEntry(
+                    p.Name,
+                    p.TrackPaths.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList(),
+                    coverFileId,
+                    coverFileName));
+            }
 
             var catalog = new TelegramLibraryCatalog(DateTime.UtcNow, merged.Values.ToList(), playlistEntries);
             string json = JsonSerializer.Serialize(catalog, JsonOptions);
@@ -528,7 +570,19 @@ public sealed class TelegramSyncService
                 string fileId = fileIdProp.GetString() ?? string.Empty;
                 if (!string.IsNullOrEmpty(fileId))
                 {
-                    catalogTrack = new TelegramCatalogTrack(info.Name, track.Title, track.Artist, fileId, info.Length);
+                    string? coverFileId = null;
+                    string? coverFileName = null;
+                    if (!string.IsNullOrWhiteSpace(track.CoverPath) && File.Exists(track.CoverPath))
+                    {
+                        var cov = await UploadCoverImageAsync(botToken, channelId, track.CoverPath, ct);
+                        if (cov.Ok)
+                        {
+                            coverFileId = cov.FileId;
+                            coverFileName = cov.FileName;
+                        }
+                    }
+
+                    catalogTrack = new TelegramCatalogTrack(info.Name, track.Title, track.Artist, fileId, info.Length, coverFileId, coverFileName);
                     UpsertLocalCatalogTrack(catalogTrack);
                 }
             }
@@ -541,6 +595,93 @@ public sealed class TelegramSyncService
         catch (Exception ex)
         {
             return new TelegramUploadTrackResult(false, $"Ошибка отправки: {ex.Message}");
+        }
+    }
+
+    public static async Task<(bool Ok, string? FileId, string? FileName)> UploadCoverImageAsync(
+        string botToken,
+        string channelId,
+        string imagePath,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            if (!File.Exists(imagePath))
+                return (false, null, null);
+
+            var info = new FileInfo(imagePath);
+            if (info.Length == 0 || info.Length > BotApiMaxDownloadBytes)
+                return (false, null, null);
+
+            string safeName = SanitizeFileName(info.Name);
+            await using var fs = File.OpenRead(imagePath);
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(channelId), "chat_id");
+            form.Add(new StringContent(true.ToString().ToLowerInvariant()), "disable_notification");
+            var streamContent = new StreamContent(fs);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            form.Add(streamContent, "document", safeName);
+
+            using var resp = await Http.PostAsync($"https://api.telegram.org/bot{botToken}/sendDocument", form, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("ok", out var okProp) || !okProp.GetBoolean())
+                return (false, null, null);
+
+            if (doc.RootElement.TryGetProperty("result", out var result)
+                && result.TryGetProperty("document", out var docEl)
+                && docEl.TryGetProperty("file_id", out var fileIdProp))
+            {
+                return (true, fileIdProp.GetString(), safeName);
+            }
+            return (false, null, null);
+        }
+        catch
+        {
+            return (false, null, null);
+        }
+    }
+
+    private static async Task DownloadCatalogCoversAsync(
+        string botToken,
+        TelegramLibraryCatalog catalog,
+        Dictionary<string, string> trackCovers,
+        Dictionary<string, string> playlistCovers,
+        Action<string>? onStatus,
+        CancellationToken ct)
+    {
+        AppPaths.EnsureCreated();
+
+        foreach (var t in catalog.Tracks)
+        {
+            if (string.IsNullOrWhiteSpace(t.CoverFileId) || string.IsNullOrWhiteSpace(t.CoverFileName))
+                continue;
+            string dest = Path.Combine(AppPaths.CoversDir, SanitizeFileName(t.CoverFileName));
+            if (!File.Exists(dest) || new FileInfo(dest).Length == 0)
+            {
+                onStatus?.Invoke($"Загрузка обложки: {t.Title}...");
+                var bytes = await DownloadTelegramFileAsync(botToken, t.CoverFileId, ct);
+                if (bytes is not null && bytes.Length > 0)
+                    await File.WriteAllBytesAsync(dest, bytes, ct);
+            }
+            if (File.Exists(dest) && new FileInfo(dest).Length > 0)
+                trackCovers[t.FileName] = dest;
+        }
+
+        foreach (var p in catalog.Playlists)
+        {
+            if (string.IsNullOrWhiteSpace(p.CoverFileId) || string.IsNullOrWhiteSpace(p.CoverFileName))
+                continue;
+            string dest = Path.Combine(AppPaths.CoversDir, SanitizeFileName(p.CoverFileName));
+            if (!File.Exists(dest) || new FileInfo(dest).Length == 0)
+            {
+                onStatus?.Invoke($"Загрузка обложки плейлиста: {p.Name}...");
+                var bytes = await DownloadTelegramFileAsync(botToken, p.CoverFileId, ct);
+                if (bytes is not null && bytes.Length > 0)
+                    await File.WriteAllBytesAsync(dest, bytes, ct);
+            }
+            if (File.Exists(dest) && new FileInfo(dest).Length > 0)
+                playlistCovers[p.Name] = dest;
         }
     }
 

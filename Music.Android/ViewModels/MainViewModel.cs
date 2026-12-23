@@ -430,6 +430,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s => Dispatcher.UIThread.Post(() => TelegramStatusText = s));
 
             ScanCachedTracks();
+            if (res.TrackCoversByFileName is { Count: > 0 })
+            {
+                foreach (var t in _allTracks)
+                {
+                    string fn = Path.GetFileName(t.FilePath);
+                    if (res.TrackCoversByFileName.TryGetValue(fn, out var covPath) && File.Exists(covPath))
+                        t.CoverPath = covPath;
+                }
+                if (CurrentTrack is not null)
+                {
+                    string curFn = Path.GetFileName(CurrentTrack.FilePath);
+                    if (res.TrackCoversByFileName.TryGetValue(curFn, out var curCov) && File.Exists(curCov))
+                    {
+                        CurrentTrack.CoverPath = curCov;
+                        LoadCoverBitmap(curCov);
+                    }
+                }
+            }
             if (res.SyncedPlaylists is not null)
                 ApplySyncedPlaylists(res.SyncedPlaylists);
 
@@ -562,10 +580,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     paths.Add(fuzzy);
             }
 
+            string? syncedCover = null;
+            if (bundle.PlaylistCovers is not null && bundle.PlaylistCovers.TryGetValue(entry.Name, out var pc) && File.Exists(pc))
+                syncedCover = pc;
+
             if (existing is null)
-                Playlists.Add(new PlaylistModel { Name = cleanName, TrackPaths = paths });
-            else if (paths.Count > 0)
-                existing.TrackPaths = paths;
+                Playlists.Add(new PlaylistModel { Name = cleanName, TrackPaths = paths, CustomCoverPath = syncedCover });
+            else
+            {
+                if (paths.Count > 0)
+                    existing.TrackPaths = paths;
+                if (syncedCover is not null)
+                    existing.CustomCoverPath = syncedCover;
+            }
         }
 
         SavePlaylists();

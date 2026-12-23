@@ -1632,6 +1632,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (result.DownloadedTracks.Count > 0)
                 await ImportFilePathsAsync(result.DownloadedTracks);
 
+            if (result.TrackCoversByFileName is { Count: > 0 })
+            {
+                bool coverChanged = false;
+                foreach (var t in AllTracks)
+                {
+                    string fn = Path.GetFileName(t.FilePath);
+                    if (result.TrackCoversByFileName.TryGetValue(fn, out var localCover) && File.Exists(localCover))
+                    {
+                        if (!string.Equals(t.CoverPath, localCover, StringComparison.OrdinalIgnoreCase))
+                        {
+                            t.CoverPath = localCover;
+                            coverChanged = true;
+                        }
+                    }
+                }
+                if (coverChanged)
+                {
+                    RebuildViews();
+                    OnPropertyChanged(nameof(CurrentTrack));
+                    _persistence.ScheduleSaveLibrary(AllTracks);
+                }
+            }
+
             if (result.SyncedPlaylists is not null)
                 ApplySyncedPlaylists(result.SyncedPlaylists);
 
@@ -1668,20 +1691,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     resolvedPaths.Add(fullPath);
             }
 
+            string? syncedCover = null;
+            if (bundle.PlaylistCovers is not null && bundle.PlaylistCovers.TryGetValue(entry.Name, out var pc) && File.Exists(pc))
+                syncedCover = pc;
+
             if (existing is null)
             {
                 Playlists.Add(new PlaylistModel
                 {
                     Name = entry.Name,
-                    TrackPaths = resolvedPaths
+                    TrackPaths = resolvedPaths,
+                    CustomCoverPath = syncedCover
                 });
             }
-            else if (resolvedPaths.Count > 0)
+            else
             {
-                existing.TrackPaths = resolvedPaths;
+                if (resolvedPaths.Count > 0)
+                    existing.TrackPaths = resolvedPaths;
+                if (syncedCover is not null)
+                    existing.CustomCoverPath = syncedCover;
             }
         }
 
+        OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
         RefreshPlaylistSidebar();
         RefreshSelectedPlaylistTracks();
         RefreshLufsChart();
