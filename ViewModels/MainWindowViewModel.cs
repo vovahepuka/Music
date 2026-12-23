@@ -104,6 +104,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<LyricLine> LyricLines { get; } = [];
 
     private List<TrackItem> _activeQueue = [];
+    private PlaylistModel? _activePlaylist;
     private readonly List<TrackItem> _shuffleHistory = [];
     private bool _suppressEqPresetSwitch;
     private bool _suppressSortSync;
@@ -562,6 +563,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
+        if (_activePlaylist is not null && ReferenceEquals(SelectedPlaylist, _activePlaylist))
+            _activeQueue = SelectedPlaylistTracks.ToList();
+
         OnPropertyChanged(nameof(IsSelectedPlaylistEmpty));
         OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
         OnPropertyChanged(nameof(SelectedPlaylistStatsText));
@@ -622,7 +626,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         SelectedAlbum = album;
         if (SelectedAlbumTracks.Count > 0)
-            PlayTrackFromContext(SelectedAlbumTracks[0], SelectedAlbumTracks);
+            PlayTrackFromContext(SelectedAlbumTracks[0], SelectedAlbumTracks, sourcePlaylist: null, updateActivePlaylist: true);
     }
 
     [RelayCommand]
@@ -631,13 +635,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (track is null)
             return;
 
+        PlaylistModel? sourcePlaylist = null;
         IEnumerable<TrackItem> queue = ActiveNav switch
         {
-            "Playlists" when SelectedPlaylistTracks.Contains(track) => SelectedPlaylistTracks,
+            "Playlists" when SelectedPlaylistTracks.Contains(track) =>
+                (sourcePlaylist = SelectedPlaylist) is not null ? SelectedPlaylistTracks : SelectedPlaylistTracks,
             "Albums" when SelectedAlbumTracks.Contains(track) => SelectedAlbumTracks,
             _ => FilteredTracks.Count > 0 ? FilteredTracks : AllTracks
         };
-        PlayTrackFromContext(track, queue);
+        PlayTrackFromContext(track, queue, sourcePlaylist: sourcePlaylist, updateActivePlaylist: true);
     }
 
     [RelayCommand]
@@ -648,10 +654,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             PlayTrack(track);
     }
 
-    public void PlayTrackFromContext(TrackItem track, IEnumerable<TrackItem> contextQueue, bool fromCrossfade = false)
+    public void PlayTrackFromContext(TrackItem track, IEnumerable<TrackItem> contextQueue, bool fromCrossfade = false, PlaylistModel? sourcePlaylist = null, bool updateActivePlaylist = false)
     {
         if (!File.Exists(track.FilePath))
             return;
+
+        if (updateActivePlaylist)
+            _activePlaylist = sourcePlaylist;
+        else if (sourcePlaylist is not null)
+            _activePlaylist = sourcePlaylist;
 
         _activeQueue = contextQueue.ToList();
         if (_activeQueue.Count == 0)
@@ -964,6 +975,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (SelectedPlaylist is null) return;
         string deletedName = SelectedPlaylist.Name;
+        if (ReferenceEquals(SelectedPlaylist, _activePlaylist))
+            _activePlaylist = null;
         int idx = Playlists.IndexOf(SelectedPlaylist);
         Playlists.Remove(SelectedPlaylist);
         RefreshPlaylistSidebar();
@@ -976,7 +989,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void PlaySelectedPlaylist()
     {
         if (SelectedPlaylistTracks.Count > 0)
-            PlayTrackFromContext(SelectedPlaylistTracks[0], SelectedPlaylistTracks);
+        {
+            IsShuffle = false;
+            PlayTrackFromContext(SelectedPlaylistTracks[0], SelectedPlaylistTracks, sourcePlaylist: SelectedPlaylist, updateActivePlaylist: true);
+        }
     }
 
     [RelayCommand]
@@ -985,7 +1001,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (SelectedPlaylistTracks.Count == 0) return;
         IsShuffle = true;
         var pick = SelectedPlaylistTracks[_random.Next(SelectedPlaylistTracks.Count)];
-        PlayTrackFromContext(pick, SelectedPlaylistTracks);
+        PlayTrackFromContext(pick, SelectedPlaylistTracks, sourcePlaylist: SelectedPlaylist, updateActivePlaylist: true);
     }
 
     [RelayCommand]
