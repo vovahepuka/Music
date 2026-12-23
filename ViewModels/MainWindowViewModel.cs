@@ -168,6 +168,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _telegramStatusText = "Не настроено. Введи токен бота от @BotFather и ID канала.";
     [ObservableProperty] private bool _isTelegramSyncBusy;
 
+    // Telegram MTProto (WTelegramClient) Full Sync
+    private readonly TelegramMtprotoService _mtproto = new();
+    public ObservableCollection<MtprotoChannelItem> MtprotoChannels { get; } = [];
+    [ObservableProperty] private string _mtprotoApiId = string.Empty;
+    [ObservableProperty] private string _mtprotoApiHash = string.Empty;
+    [ObservableProperty] private string _mtprotoPhone = string.Empty;
+    [ObservableProperty] private string _mtprotoVerificationInput = string.Empty;
+    [ObservableProperty] private bool _mtprotoNeedsVerification;
+    [ObservableProperty] private string _mtprotoVerificationPrompt = "Код из Telegram";
+    [ObservableProperty] private bool _mtprotoIsLoggedIn;
+    [ObservableProperty] private MtprotoChannelItem? _selectedMtprotoChannel;
+    [ObservableProperty] private string _mtprotoStatusText = "Введи api_id, api_hash (с my.telegram.org) и номер телефона для полной синхронизации всей истории.";
+    [ObservableProperty] private bool _isMtprotoBusy;
+
     // Computed Helpers
     public bool IsNavListenNow => ActiveNav == "ListenNow";
     public bool IsNavLibrary => ActiveNav == "Library";
@@ -251,6 +265,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _telegramAutoSyncOnStartup = Settings.TelegramAutoSyncOnStartup;
         if (!string.IsNullOrWhiteSpace(_telegramBotToken) && !string.IsNullOrWhiteSpace(_telegramChannelId))
             _telegramStatusText = $"Канал: {_telegramChannelId} (готово к синхронизации)";
+        _mtprotoApiId = Settings.MtprotoApiId ?? string.Empty;
+        _mtprotoApiHash = Settings.MtprotoApiHash ?? string.Empty;
+        _mtprotoPhone = Settings.MtprotoPhone ?? string.Empty;
 
         Loc.SetLanguage(Settings.Language);
         ThemePaletteService.ApplyTheme(Settings.Theme);
@@ -272,6 +289,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (_telegramAutoSyncOnStartup && !string.IsNullOrWhiteSpace(_telegramBotToken) && !string.IsNullOrWhiteSpace(_telegramChannelId))
             _ = SyncTelegramFromChannelAsync();
+
+        if (!string.IsNullOrWhiteSpace(_mtprotoApiId) && !string.IsNullOrWhiteSpace(_mtprotoApiHash) && File.Exists(AppPaths.TelegramSessionFile))
+            _ = RestoreMtprotoSessionAsync();
     }
 
     private void RebuildLocalizedSortOptions()
@@ -1751,6 +1771,218 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             TelegramStatusText = $"Не удалось открыть папку кэша: {ex.Message}";
         }
+    }
+
+    // Telegram MTProto (WTelegramClient) commands
+    partial void OnMtprotoApiIdChanged(string value)
+    {
+        Settings.MtprotoApiId = value?.Trim() ?? string.Empty;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnMtprotoApiHashChanged(string value)
+    {
+        Settings.MtprotoApiHash = value?.Trim() ?? string.Empty;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnMtprotoPhoneChanged(string value)
+    {
+        Settings.MtprotoPhone = value?.Trim() ?? string.Empty;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnSelectedMtprotoChannelChanged(MtprotoChannelItem? value)
+    {
+        if (value is null) return;
+        Settings.MtprotoChannelId = value.Id;
+        Settings.MtprotoChannelTitle = value.Title;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    private async Task RestoreMtprotoSessionAsync()
+    {
+        var res = await _mtproto.TryRestoreSessionAsync(MtprotoApiId, MtprotoApiHash);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            MtprotoIsLoggedIn = res.IsLoggedIn;
+            MtprotoStatusText = res.Message;
+        });
+        if (res.IsLoggedIn)
+            await RefreshMtprotoChannelsInternalAsync();
+    }
+
+    [RelayCommand]
+    private async Task MtprotoLoginAsync()
+    {
+        if (IsMtprotoBusy) return;
+        IsMtprotoBusy = true;
+        MtprotoStatusText = "Подключение к Telegram (MTProto)...";
+        try
+        {
+            var input = MtprotoNeedsVerification ? MtprotoVerificationInput : null;
+            var res = await _mtproto.StartOrContinueLoginAsync(MtprotoApiId, MtprotoApiHash, MtprotoPhone, input);
+            MtprotoStatusText = res.Message;
+            MtprotoIsLoggedIn = res.IsLoggedIn;
+
+            if (res.IsLoggedIn)
+            {
+                MtprotoNeedsVerification = false;
+                MtprotoVerificationInput = string.Empty;
+                await RefreshMtprotoChannelsInternalAsync();
+                ShowToast($"MTProto: вход выполнен");
+            }
+            else if (res.NextPrompt is not null)
+            {
+                MtprotoNeedsVerification = true;
+                MtprotoVerificationInput = string.Empty;
+                MtprotoVerificationPrompt = res.NextPrompt == "password"
+                    ? "Облачный пароль (2FA)"
+                    : "Код подтверждения из Telegram";
+            }
+        }
+        finally
+        {
+            IsMtprotoBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshMtprotoChannelsAsync()
+    {
+        if (IsMtprotoBusy || !MtprotoIsLoggedIn) return;
+        IsMtprotoBusy = true;
+        try
+        {
+            await RefreshMtprotoChannelsInternalAsync();
+        }
+        finally
+        {
+            IsMtprotoBusy = false;
+        }
+    }
+
+    private async Task RefreshMtprotoChannelsInternalAsync()
+    {
+        var channels = await _mtproto.GetChannelsAsync();
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            MtprotoChannels.Clear();
+            foreach (var c in channels)
+                MtprotoChannels.Add(c);
+
+            var match = channels.FirstOrDefault(c => c.Id == Settings.MtprotoChannelId)
+                        ?? channels.FirstOrDefault(c => string.Equals(c.Title, "vovamusic", StringComparison.OrdinalIgnoreCase))
+                        ?? channels.FirstOrDefault();
+            if (match is not null)
+                SelectedMtprotoChannel = match;
+        });
+    }
+
+    [RelayCommand]
+    private async Task SyncMtprotoFullChannelAsync()
+    {
+        if (IsMtprotoBusy) return;
+        if (!MtprotoIsLoggedIn)
+        {
+            MtprotoStatusText = "Сначала войди в аккаунт Telegram.";
+            return;
+        }
+        if (SelectedMtprotoChannel is null)
+        {
+            MtprotoStatusText = "Выбери канал из списка.";
+            return;
+        }
+
+        IsMtprotoBusy = true;
+        MtprotoStatusText = $"Синхронизация всей истории «{SelectedMtprotoChannel.Title}»...";
+        try
+        {
+            var result = await _mtproto.SyncFullChannelAsync(
+                SelectedMtprotoChannel.Id,
+                status => Dispatcher.UIThread.Post(() => MtprotoStatusText = status));
+
+            if (result.DownloadedTracks.Count > 0)
+                await ImportFilePathsAsync(result.DownloadedTracks);
+
+            if (result.SyncedPlaylists is not null)
+                ApplySyncedPlaylists(result.SyncedPlaylists);
+
+            MtprotoStatusText = result.Message;
+            ShowToast(result.Message);
+        }
+        finally
+        {
+            IsMtprotoBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UploadPlaylistsMtprotoAsync()
+    {
+        if (IsMtprotoBusy || !MtprotoIsLoggedIn || SelectedMtprotoChannel is null) return;
+        IsMtprotoBusy = true;
+        MtprotoStatusText = "Выгрузка плейлистов (MTProto)...";
+        try
+        {
+            var (_, msg) = await _mtproto.UploadPlaylistsAsync(SelectedMtprotoChannel.Id, Playlists);
+            MtprotoStatusText = msg;
+            ShowToast(msg);
+        }
+        finally
+        {
+            IsMtprotoBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UploadSelectedPlaylistMtprotoAsync()
+    {
+        if (IsMtprotoBusy || !MtprotoIsLoggedIn || SelectedMtprotoChannel is null) return;
+        var tracks = SelectedPlaylistTracks.Count > 0
+            ? SelectedPlaylistTracks.ToList()
+            : CurrentTrack is not null ? [CurrentTrack] : [];
+
+        if (tracks.Count == 0)
+        {
+            MtprotoStatusText = "Выбери плейлист с треками или запусти трек.";
+            return;
+        }
+
+        IsMtprotoBusy = true;
+        int sent = 0, failed = 0;
+        string lastErr = string.Empty;
+        try
+        {
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                MtprotoStatusText = $"Выгрузка ({i + 1}/{tracks.Count}): {tracks[i].Title}...";
+                var (ok, msg) = await _mtproto.UploadTrackAsync(SelectedMtprotoChannel.Id, tracks[i]);
+                if (ok) sent++;
+                else { failed++; lastErr = msg; }
+            }
+            var plRes = await _mtproto.UploadPlaylistsAsync(SelectedMtprotoChannel.Id, Playlists);
+            MtprotoStatusText = failed == 0
+                ? $"Выгружено треков: {sent}. {plRes.Message}"
+                : $"Выгружено: {sent}, ошибок: {failed} ({lastErr}).";
+            ShowToast(MtprotoStatusText);
+        }
+        finally
+        {
+            IsMtprotoBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void MtprotoLogout()
+    {
+        _mtproto.Logout();
+        MtprotoIsLoggedIn = false;
+        MtprotoNeedsVerification = false;
+        MtprotoVerificationInput = string.Empty;
+        MtprotoChannels.Clear();
+        SelectedMtprotoChannel = null;
+        MtprotoStatusText = "Выход выполнен. Локальная сессия удалена.";
     }
 
     // Property change hooks (debounced persistence!)
