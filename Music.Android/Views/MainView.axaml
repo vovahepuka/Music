@@ -34,6 +34,28 @@
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Foreground" Value="#0F172A"/>
     </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#0F172A"/>
+    </Style>
+    <Style Selector="Border.inputBox">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="BorderBrush" Value="#E2E8F0"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Border.statusBox">
+      <Setter Property="Background" Value="#F1F5F9"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="12"/>
+    </Style>
+    <Style Selector="TextBox.cleanInput">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="#0F172A"/>
+      <Setter Property="BorderBrush" Value="#E2E8F0"/>
+      <Setter Property="CornerRadius" Value="14"/>
+    </Style>
     <Style Selector="TextBlock.title">
       <Setter Property="FontSize" Value="14.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -177,6 +199,28 @@
     <Style Selector="Border.pageBg.dark TextBlock.h1">
       <Setter Property="Foreground" Value="#F1F5F9"/>
     </Style>
+    <Style Selector="Border.pageBg.dark TextBlock.h2">
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Border.inputBox">
+      <Setter Property="Background" Value="#1E293B"/>
+      <Setter Property="BorderBrush" Value="#334155"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Border.statusBox">
+      <Setter Property="Background" Value="#1E293B"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark TextBox.cleanInput">
+      <Setter Property="Background" Value="#1E293B"/>
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+      <Setter Property="BorderBrush" Value="#334155"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.navTab.active">
+      <Setter Property="Background" Value="#1E3A8A"/>
+      <Setter Property="Foreground" Value="#93C5FD"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.navTab">
+      <Setter Property="Foreground" Value="#94A3B8"/>
+    </Style>
     <Style Selector="Border.pageBg.dark TextBlock.title">
       <Setter Property="Foreground" Value="#F1F5F9"/>
     </Style>
@@ -212,8 +256,8 @@
             <Image Source="avares://Music.Android/Assets/app-icon.png" Stretch="UniformToFill"/>
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
-            <TextBlock Text="Music" FontSize="18" FontWeight="Bold" Foreground="#0F172A"/>
-            <TextBlock Text="{Binding TrackCountText}" FontSize="11" Foreground="#64748B"/>
+            <TextBlock Text="Music" Classes="h2" FontSize="18"/>
+            <TextBlock Text="{Binding TrackCountText}" Classes="sub" FontSize="11"/>
           </StackPanel>
           <Button Grid.Column="2" Classes="iconCircle" Width="36" Height="36" Command="{Binding ToggleThemeCommand}">
             <Panel>
@@ -240,7 +284,7 @@
             </Button>
           </Grid>
 
-          <Border Grid.Row="1" Background="#FFFFFF" CornerRadius="14" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10,2">
+          <Border Grid.Row="1" Classes="inputBox" Padding="10,2">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <PathIcon Data="{StaticResource IconSearch}" Width="15" Height="15" Foreground="#64748B" VerticalAlignment="Center"/>
               <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Поиск по названию или артисту..."
@@ -297,8 +341,8 @@
 
             <!-- Create Playlist Row -->
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBox Grid.Column="0" Text="{Binding NewPlaylistName}" Watermark="Новый плейлист..."
-                       Background="#FFFFFF" BorderBrush="#E2E8F0" CornerRadius="14" Padding="12,10"/>
+              <TextBox Grid.Column="0" Classes="cleanInput" Text="{Binding NewPlaylistName}" Watermark="Новый плейлист..."
+                       Padding="12,10"/>
               <Button Grid.Column="1" Classes="primaryPill" Padding="14,10" Command="{Binding CreatePlaylistCommand}">
                 <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16"/>
               </Button>
@@ -330,8 +374,7 @@
               <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                   <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding SelectedPlaylist.Name}" FontSize="16" FontWeight="Bold"
-                               Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding SelectedPlaylist.Name}" Classes="h2" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding SelectedPlaylistStats}" Classes="sub"/>
                   </StackPanel>
                   <Button Grid.Column="1" Classes="iconMini" ToolTip.Tip="Добавить текущий трек"
@@ -406,9 +449,9 @@
             <!-- Title, Artist & Favorite -->
             <Grid ColumnDefinitions="*,Auto" Margin="4,4,4,0">
               <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
-                <TextBlock Text="{Binding CurrentTitle}" FontSize="22" FontWeight="Bold"
-                           Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding CurrentArtist}" FontSize="15" Foreground="#64748B"
+                <TextBlock Text="{Binding CurrentTitle}" Classes="h1"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding CurrentArtist}" Classes="sub" FontSize="15"
                            TextTrimming="CharacterEllipsis"/>
               </StackPanel>
               <Button Grid.Column="1" Classes="iconCircle"
@@ -512,8 +555,8 @@
                   </StackPanel>
                 </Button>
 
-                <Border Background="#F1F5F9" CornerRadius="12" Padding="12">
-                  <TextBlock Text="{Binding TelegramStatusText}" FontSize="12.5" TextWrapping="Wrap" Foreground="#0F172A"/>
+                <Border Classes="statusBox">
+                  <TextBlock Text="{Binding TelegramStatusText}" Classes="title" FontSize="12.5" FontWeight="Normal" TextWrapping="Wrap"/>
                 </Border>
               </StackPanel>
             </Border>

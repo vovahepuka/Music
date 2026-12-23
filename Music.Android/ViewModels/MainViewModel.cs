@@ -551,7 +551,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var entry in bundle.Playlists)
         {
-            var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
+            string cleanName = CleanPlaylistName(entry.Name);
+            var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, cleanName, StringComparison.OrdinalIgnoreCase));
             var paths = new List<string>();
             foreach (var rawName in entry.TrackFileNames)
             {
@@ -562,7 +563,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
 
             if (existing is null)
-                Playlists.Add(new PlaylistModel { Name = entry.Name, TrackPaths = paths });
+                Playlists.Add(new PlaylistModel { Name = cleanName, TrackPaths = paths });
             else if (paths.Count > 0)
                 existing.TrackPaths = paths;
         }
@@ -647,7 +648,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (File.Exists(AppPaths.PlaylistsFile))
             {
                 var pls = JsonSerializer.Deserialize<List<PlaylistModel>>(File.ReadAllText(AppPaths.PlaylistsFile), _jsonOptions) ?? [];
-                foreach (var pl in pls) Playlists.Add(pl);
+                foreach (var pl in pls)
+                {
+                    pl.Name = CleanPlaylistName(pl.Name);
+                    Playlists.Add(pl);
+                }
                 if (Playlists.Count > 0) SelectedPlaylist = Playlists[0];
             }
         }
@@ -682,6 +687,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             File.WriteAllText(FavoritesFile, JsonSerializer.Serialize(_favoriteNames.ToList(), _jsonOptions));
         }
         catch { }
+    }
+
+    private static string CleanPlaylistName(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "Плейлист";
+        // Strip emoji/symbol glyphs that render as striped boxes in Inter on Android
+        var chars = raw.Where(c => !char.IsSurrogate(c) && !char.IsSymbol(c) && c != '\uFE0F' && c != '\u26A1' && c != '\u2764').ToArray();
+        string cleaned = new string(chars).Trim();
+        return string.IsNullOrWhiteSpace(cleaned) ? raw.Trim() : cleaned;
     }
 
     private static string CleanDisplayTitle(string raw)
