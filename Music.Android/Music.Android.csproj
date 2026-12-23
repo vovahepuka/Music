@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.vovahepuka.music</ApplicationId>
-    <ApplicationDisplayVersion>1.1.4</ApplicationDisplayVersion>
-    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1.5</ApplicationDisplayVersion>
+    <ApplicationVersion>6</ApplicationVersion>
     <ApplicationTitle>Music</ApplicationTitle>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidLinkMode>None</AndroidLinkMode>

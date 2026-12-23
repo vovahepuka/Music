@@ -31,10 +31,10 @@
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="#64748B"/>
       <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="6,10"/>
+      <Setter Property="Padding" Value="2,10"/>
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="11"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style Selector="Button.navBtn.active">

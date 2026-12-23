@@ -1725,25 +1725,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int sent = 0;
         int failed = 0;
         string lastError = string.Empty;
+        var uploadedEntries = new List<TelegramCatalogTrack>();
         try
         {
             for (int i = 0; i < tracks.Count; i++)
             {
                 var track = tracks[i];
                 TelegramStatusText = $"Отправка ({i + 1}/{tracks.Count}): {track.Title}...";
-                var (ok, msg) = await TelegramSyncService.UploadTrackAsync(TelegramBotToken, TelegramChannelId, track);
-                if (ok) sent++;
+                var uploadRes = await TelegramSyncService.UploadTrackAsync(TelegramBotToken, TelegramChannelId, track);
+                if (uploadRes.Ok)
+                {
+                    sent++;
+                    if (uploadRes.TrackEntry is not null)
+                        uploadedEntries.Add(uploadRes.TrackEntry);
+                }
                 else
                 {
                     failed++;
-                    lastError = msg;
+                    lastError = uploadRes.Message;
                 }
                 if (i < tracks.Count - 1)
                     await Task.Delay(350); // gentle pacing against Telegram rate limits
             }
 
-            // Also upload playlists snapshot right after tracks
-            var plRes = await TelegramSyncService.UploadPlaylistsAsync(TelegramBotToken, TelegramChannelId, Playlists);
+            // Publish & pin unified library_catalog.json so any phone/PC can download all tracks forever!
+            var plRes = await TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists, uploadedEntries);
             TelegramStatusText = failed == 0
                 ? $"Выгружено треков: {sent}. {plRes.Message}"
                 : $"Выгружено: {sent}, ошибок: {failed} ({lastError}).";

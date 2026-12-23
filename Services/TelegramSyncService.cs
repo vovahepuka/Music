@@ -9,6 +9,23 @@ public sealed record TelegramPlaylistEntry(string Name, List<string> TrackFileNa
 
 public sealed record TelegramPlaylistBundle(DateTime UpdatedUtc, List<TelegramPlaylistEntry> Playlists);
 
+public sealed record TelegramCatalogTrack(
+    string FileName,
+    string Title,
+    string Artist,
+    string FileId,
+    long FileSize);
+
+public sealed record TelegramLibraryCatalog(
+    DateTime UpdatedUtc,
+    List<TelegramCatalogTrack> Tracks,
+    List<TelegramPlaylistEntry> Playlists);
+
+public sealed record TelegramUploadTrackResult(
+    bool Ok,
+    string Message,
+    TelegramCatalogTrack? TrackEntry = null);
+
 public sealed record TelegramTestResult(bool Ok, string Message, string? DetectedChannelId = null, string? DetectedChannelTitle = null);
 
 public sealed record TelegramSyncResult(
@@ -17,13 +34,15 @@ public sealed record TelegramSyncResult(
     List<string> DownloadedTracks,
     List<string> SkippedTooLarge,
     TelegramPlaylistBundle? SyncedPlaylists,
-    long NewLastUpdateId);
+    long NewLastUpdateId,
+    int NewlyDiscoveredCatalogTracks = 0);
 
 public sealed class TelegramSyncService
 {
     public const long BotApiMaxDownloadBytes = 20L * 1024 * 1024; // 20 MB Telegram Bot API download limit
     public const long BotApiMaxUploadBytes = 50L * 1024 * 1024;   // 50 MB Telegram Bot API upload limit
     public const string PlaylistsFileName = "playlists_sync.json";
+    public const string CatalogFileName = "library_catalog.json";
 
     private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -40,6 +59,43 @@ public sealed class TelegramSyncService
         WriteIndented = true,
         PropertyNameCaseInsensitive = true
     };
+
+    public static List<TelegramCatalogTrack> LoadLocalCatalogTracks()
+    {
+        try
+        {
+            if (File.Exists(AppPaths.TelegramCatalogFile))
+            {
+                var json = File.ReadAllText(AppPaths.TelegramCatalogFile);
+                return JsonSerializer.Deserialize<List<TelegramCatalogTrack>>(json, JsonOptions) ?? [];
+            }
+        }
+        catch { }
+        return [];
+    }
+
+    public static void SaveLocalCatalogTracks(IEnumerable<TelegramCatalogTrack> tracks)
+    {
+        try
+        {
+            AppPaths.EnsureCreated();
+            var deduped = tracks
+                .Where(t => !string.IsNullOrWhiteSpace(t.FileId) && !string.IsNullOrWhiteSpace(t.FileName))
+                .GroupBy(t => t.FileName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.Last())
+                .ToList();
+            File.WriteAllText(AppPaths.TelegramCatalogFile, JsonSerializer.Serialize(deduped, JsonOptions));
+        }
+        catch { }
+    }
+
+    public static void UpsertLocalCatalogTrack(TelegramCatalogTrack track)
+    {
+        var list = LoadLocalCatalogTracks();
+        list.RemoveAll(t => string.Equals(t.FileName, track.FileName, StringComparison.OrdinalIgnoreCase));
+        list.Add(track);
+        SaveLocalCatalogTracks(list);
+    }
 
     public static async Task<TelegramTestResult> TestConnectionAsync(string botToken, string channelId, CancellationToken ct = default)
     {
@@ -62,7 +118,6 @@ public sealed class TelegramSyncService
 
             if (string.IsNullOrEmpty(channelId))
             {
-                // Try auto-detecting a channel from recent updates
                 var detected = await TryDetectChannelAsync(botToken, ct);
                 if (detected is not null)
                     return new TelegramTestResult(true, $"Бот @{botUsername} подключён. Найден канал: {detected.Value.Title} ({detected.Value.Id})", detected.Value.Id, detected.Value.Title);
@@ -125,6 +180,11 @@ public sealed class TelegramSyncService
         return null;
     }
 
+    /// <summary>
+    /// Syncs from Telegram channel using BOTH:
+    /// 1) The pinned library_catalog.json message (permanent file_ids — works forever on any new PC/phone!).
+    /// 2) Recent channel_post updates via getUpdates WITHOUT acknowledging offset, so devices don't steal updates from each other.
+    /// </summary>
     public static async Task<TelegramSyncResult> SyncFromChannelAsync(
         string botToken,
         string channelId,
@@ -136,6 +196,8 @@ public sealed class TelegramSyncService
         channelId = channelId.Trim();
         var downloaded = new List<string>();
         var skippedLarge = new List<string>();
+        var newlyDownloadedCount = 0;
+        var catalogDiscoveredCount = 0;
         TelegramPlaylistBundle? latestPlaylists = null;
         long newLastUpdateId = lastUpdateId;
 
@@ -143,78 +205,157 @@ public sealed class TelegramSyncService
             return new TelegramSyncResult(false, "Укажи токен бота и ID канала.", downloaded, skippedLarge, null, lastUpdateId);
 
         AppPaths.EnsureCreated();
+        var localCatalog = LoadLocalCatalogTracks();
+        var catalogByName = localCatalog.ToDictionary(t => t.FileName, StringComparer.OrdinalIgnoreCase);
 
         try
         {
-            long offset = lastUpdateId > 0 ? lastUpdateId + 1 : 0;
-            string url = $"https://api.telegram.org/bot{botToken}/getUpdates?offset={offset}&allowed_updates=%5B%22channel_post%22%2C%22edited_channel_post%22%5D&timeout=0";
-            onStatus?.Invoke("Проверка новых сообщений в Telegram...");
+            // STEP 1: Read pinned library_catalog.json via getChat (works on ANY new device forever!)
+            onStatus?.Invoke("Проверка закреплённого каталога в канале...");
+            var pinnedCatalog = await TryFetchPinnedCatalogAsync(botToken, channelId, onStatus, ct);
+            if (pinnedCatalog is not null)
+            {
+                latestPlaylists = new TelegramPlaylistBundle(pinnedCatalog.UpdatedUtc, pinnedCatalog.Playlists);
+                foreach (var entry in pinnedCatalog.Tracks)
+                {
+                    if (!catalogByName.ContainsKey(entry.FileName))
+                        catalogDiscoveredCount++;
+                    catalogByName[entry.FileName] = entry;
 
+                    string safeName = SanitizeFileName(entry.FileName);
+                    if (entry.FileSize > BotApiMaxDownloadBytes)
+                    {
+                        if (!skippedLarge.Contains(safeName, StringComparer.OrdinalIgnoreCase))
+                            skippedLarge.Add(safeName);
+                        continue;
+                    }
+
+                    string destPath = Path.Combine(AppPaths.TelegramCacheDir, safeName);
+                    if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+                    {
+                        if (!downloaded.Contains(destPath, StringComparer.OrdinalIgnoreCase))
+                            downloaded.Add(destPath);
+                        continue;
+                    }
+
+                    onStatus?.Invoke($"Скачивание из каталога: {safeName}...");
+                    var bytes = await DownloadTelegramFileAsync(botToken, entry.FileId, ct);
+                    if (bytes is not null && bytes.Length > 0)
+                    {
+                        await File.WriteAllBytesAsync(destPath, bytes, ct);
+                        downloaded.Add(destPath);
+                        newlyDownloadedCount++;
+                    }
+                }
+            }
+
+            // STEP 2: Check recent getUpdates WITHOUT advancing offset so other devices still see them!
+            onStatus?.Invoke("Проверка свежих сообщений в канале...");
+            string url = $"https://api.telegram.org/bot{botToken}/getUpdates?allowed_updates=%5B%22channel_post%22%2C%22edited_channel_post%22%5D&timeout=0";
             using var resp = await Http.GetAsync(url, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("ok", out var okProp) || !okProp.GetBoolean())
+            if (doc.RootElement.TryGetProperty("ok", out var okProp) && okProp.GetBoolean()
+                && doc.RootElement.TryGetProperty("result", out var results))
             {
-                string desc = doc.RootElement.TryGetProperty("description", out var d) ? d.GetString() ?? "ошибка API" : "ошибка API";
-                return new TelegramSyncResult(false, $"Telegram API: {desc}", downloaded, skippedLarge, null, lastUpdateId);
-            }
-
-            if (!doc.RootElement.TryGetProperty("result", out var results) || results.GetArrayLength() == 0)
-                return new TelegramSyncResult(true, "Новых треков и плейлистов нет.", downloaded, skippedLarge, null, lastUpdateId);
-
-            foreach (var upd in results.EnumerateArray())
-            {
-                long updateId = upd.GetProperty("update_id").GetInt64();
-                if (updateId > newLastUpdateId)
-                    newLastUpdateId = updateId;
-
-                JsonElement post;
-                if (upd.TryGetProperty("channel_post", out var cp))
-                    post = cp;
-                else if (upd.TryGetProperty("edited_channel_post", out var ecp))
-                    post = ecp;
-                else
-                    continue;
-
-                if (!post.TryGetProperty("chat", out var chat) || !IsMatchingChannel(chat, channelId))
-                    continue;
-
-                // 1. Audio post
-                if (post.TryGetProperty("audio", out var audio))
+                foreach (var upd in results.EnumerateArray())
                 {
-                    await TryDownloadAudioElementAsync(botToken, audio, isAudioElement: true, downloaded, skippedLarge, onStatus, ct);
-                    continue;
-                }
+                    long updateId = upd.GetProperty("update_id").GetInt64();
+                    if (updateId > newLastUpdateId)
+                        newLastUpdateId = updateId;
 
-                // 2. Document post (either audio file or playlists_sync.json)
-                if (post.TryGetProperty("document", out var document))
-                {
-                    string fileName = document.TryGetProperty("file_name", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
-                    if (string.Equals(fileName, PlaylistsFileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var bundle = await TryDownloadPlaylistsBundleAsync(botToken, document, onStatus, ct);
-                        if (bundle is not null)
-                            latestPlaylists = bundle;
-                    }
+                    JsonElement post;
+                    if (upd.TryGetProperty("channel_post", out var cp))
+                        post = cp;
+                    else if (upd.TryGetProperty("edited_channel_post", out var ecp))
+                        post = ecp;
                     else
+                        continue;
+
+                    if (!post.TryGetProperty("chat", out var chat) || !IsMatchingChannel(chat, channelId))
+                        continue;
+
+                    if (post.TryGetProperty("audio", out var audio))
                     {
-                        string ext = Path.GetExtension(fileName);
-                        if (AudioExtensions.Contains(ext))
-                            await TryDownloadAudioElementAsync(botToken, document, isAudioElement: false, downloaded, skippedLarge, onStatus, ct);
+                        var (path, catTrack, wasNew) = await TryDownloadAudioElementAsync(botToken, audio, isAudioElement: true, skippedLarge, onStatus, ct);
+                        if (catTrack is not null)
+                        {
+                            if (!catalogByName.ContainsKey(catTrack.FileName))
+                                catalogDiscoveredCount++;
+                            catalogByName[catTrack.FileName] = catTrack;
+                        }
+                        if (path is not null && !downloaded.Contains(path, StringComparer.OrdinalIgnoreCase))
+                            downloaded.Add(path);
+                        if (wasNew) newlyDownloadedCount++;
+                        continue;
+                    }
+
+                    if (post.TryGetProperty("document", out var document))
+                    {
+                        string fileName = document.TryGetProperty("file_name", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
+                        if (string.Equals(fileName, CatalogFileName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var cat = await TryDownloadJsonDocumentAsync<TelegramLibraryCatalog>(botToken, document, onStatus, ct);
+                            if (cat is not null)
+                            {
+                                latestPlaylists = new TelegramPlaylistBundle(cat.UpdatedUtc, cat.Playlists);
+                                foreach (var entry in cat.Tracks)
+                                {
+                                    catalogByName[entry.FileName] = entry;
+                                    string safeName = SanitizeFileName(entry.FileName);
+                                    if (entry.FileSize > BotApiMaxDownloadBytes) continue;
+                                    string destPath = Path.Combine(AppPaths.TelegramCacheDir, safeName);
+                                    if (!File.Exists(destPath) || new FileInfo(destPath).Length == 0)
+                                    {
+                                        onStatus?.Invoke($"Скачивание: {safeName}...");
+                                        var bytes = await DownloadTelegramFileAsync(botToken, entry.FileId, ct);
+                                        if (bytes is not null && bytes.Length > 0)
+                                        {
+                                            await File.WriteAllBytesAsync(destPath, bytes, ct);
+                                            downloaded.Add(destPath);
+                                            newlyDownloadedCount++;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else if (string.Equals(fileName, PlaylistsFileName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var bundle = await TryDownloadJsonDocumentAsync<TelegramPlaylistBundle>(botToken, document, onStatus, ct);
+                            if (bundle is not null)
+                                latestPlaylists = bundle;
+                        }
+                        else if (AudioExtensions.Contains(Path.GetExtension(fileName)))
+                        {
+                            var (path, catTrack, wasNew) = await TryDownloadAudioElementAsync(botToken, document, isAudioElement: false, skippedLarge, onStatus, ct);
+                            if (catTrack is not null)
+                            {
+                                if (!catalogByName.ContainsKey(catTrack.FileName))
+                                    catalogDiscoveredCount++;
+                                catalogByName[catTrack.FileName] = catTrack;
+                            }
+                            if (path is not null && !downloaded.Contains(path, StringComparer.OrdinalIgnoreCase))
+                                downloaded.Add(path);
+                            if (wasNew) newlyDownloadedCount++;
+                        }
                     }
                 }
             }
+
+            if (catalogByName.Count > 0)
+                SaveLocalCatalogTracks(catalogByName.Values);
 
             var parts = new List<string>();
-            if (downloaded.Count > 0) parts.Add($"скачано треков: {downloaded.Count}");
-            if (latestPlaylists is not null) parts.Add($"обновлены плейлисты ({latestPlaylists.Playlists.Count})");
+            if (newlyDownloadedCount > 0) parts.Add($"скачано новых: {newlyDownloadedCount}");
+            else if (downloaded.Count > 0) parts.Add($"в кэше: {downloaded.Count}");
+            if (latestPlaylists is not null) parts.Add($"плейлисты ({latestPlaylists.Playlists.Count})");
             if (skippedLarge.Count > 0) parts.Add($"пропущено > 20 МБ: {skippedLarge.Count}");
 
             string msg = parts.Count > 0
                 ? $"Синхронизация завершена: {string.Join(", ", parts)}."
-                : "Новых аудиофайлов в канале не найдено.";
+                : "Новых треков и плейлистов нет.";
 
-            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId);
+            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId, catalogDiscoveredCount);
         }
         catch (Exception ex)
         {
@@ -222,10 +363,44 @@ public sealed class TelegramSyncService
         }
     }
 
-    public static async Task<(bool Ok, string Message)> UploadPlaylistsAsync(
+    private static async Task<TelegramLibraryCatalog?> TryFetchPinnedCatalogAsync(
+        string botToken,
+        string channelId,
+        Action<string>? onStatus,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var chatResp = await Http.GetAsync($"https://api.telegram.org/bot{botToken}/getChat?chat_id={Uri.EscapeDataString(channelId)}", ct);
+            var chatJson = await chatResp.Content.ReadAsStringAsync(ct);
+            using var chatDoc = JsonDocument.Parse(chatJson);
+            if (!chatDoc.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                return null;
+
+            var result = chatDoc.RootElement.GetProperty("result");
+            if (!result.TryGetProperty("pinned_message", out var pinned))
+                return null;
+
+            if (!pinned.TryGetProperty("document", out var doc))
+                return null;
+
+            string fileName = doc.TryGetProperty("file_name", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
+            if (!string.Equals(fileName, CatalogFileName, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return await TryDownloadJsonDocumentAsync<TelegramLibraryCatalog>(botToken, doc, onStatus, ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static async Task<(bool Ok, string Message)> UploadCatalogAndPinAsync(
         string botToken,
         string channelId,
         IEnumerable<PlaylistModel> playlists,
+        IEnumerable<TelegramCatalogTrack>? extraTracks = null,
         CancellationToken ct = default)
     {
         botToken = botToken.Trim();
@@ -235,20 +410,31 @@ public sealed class TelegramSyncService
 
         try
         {
-            var bundle = new TelegramPlaylistBundle(
-                DateTime.UtcNow,
-                playlists.Select(p => new TelegramPlaylistEntry(
-                    p.Name,
-                    p.TrackPaths.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList()
-                )).ToList());
+            var merged = LoadLocalCatalogTracks()
+                .ToDictionary(t => t.FileName, StringComparer.OrdinalIgnoreCase);
 
-            string json = JsonSerializer.Serialize(bundle, JsonOptions);
+            if (extraTracks is not null)
+            {
+                foreach (var t in extraTracks)
+                    merged[t.FileName] = t;
+            }
+
+            SaveLocalCatalogTracks(merged.Values);
+
+            var playlistEntries = playlists.Select(p => new TelegramPlaylistEntry(
+                p.Name,
+                p.TrackPaths.Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList()
+            )).ToList();
+
+            var catalog = new TelegramLibraryCatalog(DateTime.UtcNow, merged.Values.ToList(), playlistEntries);
+            string json = JsonSerializer.Serialize(catalog, JsonOptions);
+
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent(channelId), "chat_id");
-            form.Add(new StringContent($"Плейлисты Music • {bundle.Playlists.Count} шт. ({DateTime.Now:dd.MM.yyyy HH:mm})"), "caption");
+            form.Add(new StringContent($"Каталог Music • треков: {catalog.Tracks.Count}, плейлистов: {catalog.Playlists.Count} ({DateTime.Now:dd.MM.yyyy HH:mm})"), "caption");
             var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(json));
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            form.Add(fileContent, "document", PlaylistsFileName);
+            form.Add(fileContent, "document", CatalogFileName);
 
             using var resp = await Http.PostAsync($"https://api.telegram.org/bot{botToken}/sendDocument", form, ct);
             var body = await resp.Content.ReadAsStringAsync(ct);
@@ -256,18 +442,44 @@ public sealed class TelegramSyncService
             if (!doc.RootElement.TryGetProperty("ok", out var okProp) || !okProp.GetBoolean())
             {
                 string desc = doc.RootElement.TryGetProperty("description", out var d) ? d.GetString() ?? "ошибка" : "ошибка";
-                return (false, $"Не удалось отправить плейлисты: {desc}");
+                return (false, $"Не удалось отправить каталог: {desc}");
             }
 
-            return (true, $"Плейлисты выгружены в канал ({bundle.Playlists.Count} шт.).");
+            // Pin the message so any phone/PC can read it forever via getChat!
+            bool pinned = false;
+            if (doc.RootElement.TryGetProperty("result", out var res) && res.TryGetProperty("message_id", out var msgIdProp))
+            {
+                long msgId = msgIdProp.GetInt64();
+                using var pinForm = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["chat_id"] = channelId,
+                    ["message_id"] = msgId.ToString(),
+                    ["disable_notification"] = "true"
+                });
+                using var pinResp = await Http.PostAsync($"https://api.telegram.org/bot{botToken}/pinChatMessage", pinForm, ct);
+                var pinBody = await pinResp.Content.ReadAsStringAsync(ct);
+                using var pinDoc = JsonDocument.Parse(pinBody);
+                pinned = pinDoc.RootElement.TryGetProperty("ok", out var pOk) && pOk.GetBoolean();
+            }
+
+            return pinned
+                ? (true, $"Каталог закреплён в канале (треков: {catalog.Tracks.Count}, плейлистов: {catalog.Playlists.Count}).")
+                : (true, $"Каталог отправлен (треков: {catalog.Tracks.Count}). Чтобы телефон видел его всегда, дай боту право «Закреплять сообщения».");
         }
         catch (Exception ex)
         {
-            return (false, $"Ошибка выгрузки плейлистов: {ex.Message}");
+            return (false, $"Ошибка выгрузки каталога: {ex.Message}");
         }
     }
 
-    public static async Task<(bool Ok, string Message)> UploadTrackAsync(
+    public static Task<(bool Ok, string Message)> UploadPlaylistsAsync(
+        string botToken,
+        string channelId,
+        IEnumerable<PlaylistModel> playlists,
+        CancellationToken ct = default)
+        => UploadCatalogAndPinAsync(botToken, channelId, playlists, null, ct);
+
+    public static async Task<TelegramUploadTrackResult> UploadTrackAsync(
         string botToken,
         string channelId,
         TrackItem track,
@@ -276,14 +488,14 @@ public sealed class TelegramSyncService
         botToken = botToken.Trim();
         channelId = channelId.Trim();
         if (string.IsNullOrEmpty(botToken) || string.IsNullOrEmpty(channelId))
-            return (false, "Укажи токен бота и ID канала.");
+            return new TelegramUploadTrackResult(false, "Укажи токен бота и ID канала.");
 
         if (!File.Exists(track.FilePath))
-            return (false, $"Файл не найден: {track.FilePath}");
+            return new TelegramUploadTrackResult(false, $"Файл не найден: {track.FilePath}");
 
         var info = new FileInfo(track.FilePath);
         if (info.Length > BotApiMaxUploadBytes)
-            return (false, $"Файл «{info.Name}» больше 50 МБ — лимит Bot API.");
+            return new TelegramUploadTrackResult(false, $"Файл «{info.Name}» больше 50 МБ — лимит Bot API.");
 
         try
         {
@@ -305,17 +517,30 @@ public sealed class TelegramSyncService
             if (!doc.RootElement.TryGetProperty("ok", out var okProp) || !okProp.GetBoolean())
             {
                 string desc = doc.RootElement.TryGetProperty("description", out var d) ? d.GetString() ?? "ошибка" : "ошибка";
-                return (false, $"Ошибка отправки «{info.Name}»: {desc}");
+                return new TelegramUploadTrackResult(false, $"Ошибка отправки «{info.Name}»: {desc}");
+            }
+
+            TelegramCatalogTrack? catalogTrack = null;
+            if (doc.RootElement.TryGetProperty("result", out var result)
+                && result.TryGetProperty("audio", out var audio)
+                && audio.TryGetProperty("file_id", out var fileIdProp))
+            {
+                string fileId = fileIdProp.GetString() ?? string.Empty;
+                if (!string.IsNullOrEmpty(fileId))
+                {
+                    catalogTrack = new TelegramCatalogTrack(info.Name, track.Title, track.Artist, fileId, info.Length);
+                    UpsertLocalCatalogTrack(catalogTrack);
+                }
             }
 
             string warning = info.Length > BotApiMaxDownloadBytes
                 ? " (внимание: > 20 МБ, другой ПК через Bot API скачать не сможет)"
                 : string.Empty;
-            return (true, $"Отправлен «{track.Title}»{warning}");
+            return new TelegramUploadTrackResult(true, $"Отправлен «{track.Title}»{warning}", catalogTrack);
         }
         catch (Exception ex)
         {
-            return (false, $"Ошибка отправки: {ex.Message}");
+            return new TelegramUploadTrackResult(false, $"Ошибка отправки: {ex.Message}");
         }
     }
 
@@ -336,55 +561,60 @@ public sealed class TelegramSyncService
         return false;
     }
 
-    private static async Task TryDownloadAudioElementAsync(
+    private static async Task<(string? Path, TelegramCatalogTrack? CatalogTrack, bool WasNewlyDownloaded)> TryDownloadAudioElementAsync(
         string botToken,
         JsonElement element,
         bool isAudioElement,
-        List<string> downloaded,
         List<string> skippedLarge,
         Action<string>? onStatus,
         CancellationToken ct)
     {
         string fileId = element.GetProperty("file_id").GetString() ?? string.Empty;
         if (string.IsNullOrEmpty(fileId))
-            return;
+            return (null, null, false);
 
         long fileSize = element.TryGetProperty("file_size", out var fsProp) ? fsProp.GetInt64() : 0;
+        string title = element.TryGetProperty("title", out var tProp) ? tProp.GetString() ?? string.Empty : string.Empty;
+        string performer = element.TryGetProperty("performer", out var pProp) ? pProp.GetString() ?? string.Empty : string.Empty;
         string rawName = element.TryGetProperty("file_name", out var fnProp) ? fnProp.GetString() ?? string.Empty : string.Empty;
+
         if (string.IsNullOrWhiteSpace(rawName) && isAudioElement)
         {
-            string title = element.TryGetProperty("title", out var tProp) ? tProp.GetString() ?? "track" : "track";
-            string performer = element.TryGetProperty("performer", out var pProp) ? pProp.GetString() ?? string.Empty : string.Empty;
-            rawName = string.IsNullOrWhiteSpace(performer) ? $"{title}.mp3" : $"{performer} - {title}.mp3";
+            string fallbackTitle = string.IsNullOrWhiteSpace(title) ? "track" : title;
+            rawName = string.IsNullOrWhiteSpace(performer) ? $"{fallbackTitle}.mp3" : $"{performer} - {fallbackTitle}.mp3";
         }
         if (string.IsNullOrWhiteSpace(rawName))
             rawName = $"{fileId[..Math.Min(12, fileId.Length)]}.mp3";
 
         string safeName = SanitizeFileName(rawName);
+        var catalogTrack = new TelegramCatalogTrack(
+            safeName,
+            string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(safeName) : title,
+            performer,
+            fileId,
+            fileSize);
+
         if (fileSize > BotApiMaxDownloadBytes)
         {
-            skippedLarge.Add(safeName);
-            return;
+            if (!skippedLarge.Contains(safeName, StringComparer.OrdinalIgnoreCase))
+                skippedLarge.Add(safeName);
+            return (null, catalogTrack, false);
         }
 
         string destPath = Path.Combine(AppPaths.TelegramCacheDir, safeName);
         if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
-        {
-            // Already cached locally, still report path so library ensures it's imported
-            downloaded.Add(destPath);
-            return;
-        }
+            return (destPath, catalogTrack, false);
 
         onStatus?.Invoke($"Скачивание: {safeName}...");
         var bytes = await DownloadTelegramFileAsync(botToken, fileId, ct);
         if (bytes is null || bytes.Length == 0)
-            return;
+            return (null, catalogTrack, false);
 
         await File.WriteAllBytesAsync(destPath, bytes, ct);
-        downloaded.Add(destPath);
+        return (destPath, catalogTrack, true);
     }
 
-    private static async Task<TelegramPlaylistBundle?> TryDownloadPlaylistsBundleAsync(
+    private static async Task<T?> TryDownloadJsonDocumentAsync<T>(
         string botToken,
         JsonElement document,
         Action<string>? onStatus,
@@ -392,21 +622,21 @@ public sealed class TelegramSyncService
     {
         string fileId = document.GetProperty("file_id").GetString() ?? string.Empty;
         if (string.IsNullOrEmpty(fileId))
-            return null;
+            return default;
 
-        onStatus?.Invoke("Загрузка плейлистов из канала...");
+        onStatus?.Invoke("Загрузка каталога из канала...");
         var bytes = await DownloadTelegramFileAsync(botToken, fileId, ct);
         if (bytes is null || bytes.Length == 0)
-            return null;
+            return default;
 
         try
         {
             string json = Encoding.UTF8.GetString(bytes);
-            return JsonSerializer.Deserialize<TelegramPlaylistBundle>(json, JsonOptions);
+            return JsonSerializer.Deserialize<T>(json, JsonOptions);
         }
         catch
         {
-            return null;
+            return default;
         }
     }
 
