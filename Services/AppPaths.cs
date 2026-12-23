@@ -3,7 +3,11 @@ namespace NordicAirPlayer.Services;
 public static class AppPaths
 {
     public static string DataRoot { get; } = Path.Combine(
+#if __ANDROID__
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+#else
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+#endif
         "NordicAirPlayer");
 
     public static string CoversDir { get; } = Path.Combine(DataRoot, "Covers");

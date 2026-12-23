@@ -34,7 +34,7 @@ jobs:
         run: dotnet workload install android
 
       - name: Build Android APK (Release)
-        run: dotnet publish Music.Android/Music.Android.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk -o ./android-out
+        run: dotnet publish Music.Android/Music.Android.csproj -c Release -f net10.0-android -p:AndroidPackageFormat=apk -p:AndroidLinkMode=None -p:PublishTrimmed=false -p:RunAOTCompilation=false -p:EmbedAssembliesIntoApk=true -o ./android-out
 
       - name: Rename signed APK
         run: |

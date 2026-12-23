@@ -8,6 +8,8 @@
 
   <application
     android:label="Music"
+    android:icon="@mipmap/ic_launcher"
+    android:roundIcon="@mipmap/ic_launcher"
     android:allowBackup="true"
     android:usesCleartextTraffic="false" />
 </manifest>

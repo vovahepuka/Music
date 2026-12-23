@@ -62,9 +62,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel()
     {
-        AppPaths.EnsureCreated();
-        LoadState();
-        ScanCachedTracks();
+        try
+        {
+            AppPaths.EnsureCreated();
+            LoadState();
+            ScanCachedTracks();
+        }
+        catch (Exception ex)
+        {
+            _telegramStatusText = $"Ошибка запуска: {ex.Message}";
+        }
 
         _player.TrackEnded += () => Dispatcher.UIThread.Post(() => AdvanceTrack(autoEnd: true));
 
