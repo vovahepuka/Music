@@ -161,6 +161,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isDarkTheme;
     [ObservableProperty] private bool _isRussian = true;
 
+    // Telegram Bot API Sync
+    [ObservableProperty] private string _telegramBotToken = string.Empty;
+    [ObservableProperty] private string _telegramChannelId = string.Empty;
+    [ObservableProperty] private bool _telegramAutoSyncOnStartup;
+    [ObservableProperty] private string _telegramStatusText = "Не настроено. Введи токен бота от @BotFather и ID канала.";
+    [ObservableProperty] private bool _isTelegramSyncBusy;
+
     // Computed Helpers
     public bool IsNavListenNow => ActiveNav == "ListenNow";
     public bool IsNavLibrary => ActiveNav == "Library";
@@ -239,6 +246,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _sortDescending = Settings.SortDescending;
         _isDarkTheme = string.Equals(Settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase);
         _isRussian = !string.Equals(Settings.Language, "EN", StringComparison.OrdinalIgnoreCase);
+        _telegramBotToken = Settings.TelegramBotToken ?? string.Empty;
+        _telegramChannelId = Settings.TelegramChannelId ?? string.Empty;
+        _telegramAutoSyncOnStartup = Settings.TelegramAutoSyncOnStartup;
+        if (!string.IsNullOrWhiteSpace(_telegramBotToken) && !string.IsNullOrWhiteSpace(_telegramChannelId))
+            _telegramStatusText = $"Канал: {_telegramChannelId} (готово к синхронизации)";
 
         Loc.SetLanguage(Settings.Language);
         ThemePaletteService.ApplyTheme(Settings.Theme);
@@ -257,6 +269,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _player.PlayStateChanged += OnPlayerStateChanged;
         _player.TrackEnded += OnPlayerTrackEnded;
         _folderWatch.FilesDetected += OnWatchedFilesDetected;
+
+        if (_telegramAutoSyncOnStartup && !string.IsNullOrWhiteSpace(_telegramBotToken) && !string.IsNullOrWhiteSpace(_telegramChannelId))
+            _ = SyncTelegramFromChannelAsync();
     }
 
     private void RebuildLocalizedSortOptions()
@@ -1539,6 +1554,203 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnWatchedFilesDetected(IReadOnlyList<string> paths)
     {
         Dispatcher.UIThread.Post(() => _ = ImportFilePathsAsync(paths));
+    }
+
+    // Telegram Bot API channel sync commands
+    partial void OnTelegramBotTokenChanged(string value)
+    {
+        Settings.TelegramBotToken = value?.Trim() ?? string.Empty;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnTelegramChannelIdChanged(string value)
+    {
+        Settings.TelegramChannelId = value?.Trim() ?? string.Empty;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    partial void OnTelegramAutoSyncOnStartupChanged(bool value)
+    {
+        Settings.TelegramAutoSyncOnStartup = value;
+        _persistence.ScheduleSaveSettings(Settings);
+    }
+
+    [RelayCommand]
+    private async Task TestTelegramConnectionAsync()
+    {
+        if (IsTelegramSyncBusy) return;
+        IsTelegramSyncBusy = true;
+        TelegramStatusText = "Проверка подключения к Telegram...";
+        try
+        {
+            var result = await TelegramSyncService.TestConnectionAsync(TelegramBotToken, TelegramChannelId);
+            TelegramStatusText = result.Message;
+            if (result.Ok && !string.IsNullOrWhiteSpace(result.DetectedChannelId) && string.IsNullOrWhiteSpace(TelegramChannelId))
+                TelegramChannelId = result.DetectedChannelId;
+            ShowToast(result.Ok ? "Telegram подключён" : "Ошибка подключения Telegram");
+        }
+        finally
+        {
+            IsTelegramSyncBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SyncTelegramFromChannelAsync()
+    {
+        if (IsTelegramSyncBusy) return;
+        IsTelegramSyncBusy = true;
+        TelegramStatusText = "Синхронизация с Telegram-каналом...";
+        try
+        {
+            var result = await TelegramSyncService.SyncFromChannelAsync(
+                TelegramBotToken,
+                TelegramChannelId,
+                Settings.TelegramLastUpdateId,
+                status => Dispatcher.UIThread.Post(() => TelegramStatusText = status));
+
+            if (result.DownloadedTracks.Count > 0)
+                await ImportFilePathsAsync(result.DownloadedTracks);
+
+            if (result.SyncedPlaylists is not null)
+                ApplySyncedPlaylists(result.SyncedPlaylists);
+
+            if (result.Ok && result.NewLastUpdateId > Settings.TelegramLastUpdateId)
+            {
+                Settings.TelegramLastUpdateId = result.NewLastUpdateId;
+                _persistence.ScheduleSaveSettings(Settings);
+            }
+
+            TelegramStatusText = result.SkippedTooLarge.Count > 0
+                ? $"{result.Message} (>20 МБ: {string.Join(", ", result.SkippedTooLarge.Take(3))})"
+                : result.Message;
+            ShowToast(result.Ok ? result.Message : "Ошибка синхронизации Telegram");
+        }
+        finally
+        {
+            IsTelegramSyncBusy = false;
+        }
+    }
+
+    private void ApplySyncedPlaylists(TelegramPlaylistBundle bundle)
+    {
+        var byFileName = AllTracks
+            .GroupBy(t => Path.GetFileName(t.FilePath), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entry in bundle.Playlists)
+        {
+            var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
+            var resolvedPaths = new List<string>();
+            foreach (var fileName in entry.TrackFileNames)
+            {
+                if (byFileName.TryGetValue(fileName, out var fullPath))
+                    resolvedPaths.Add(fullPath);
+            }
+
+            if (existing is null)
+            {
+                Playlists.Add(new PlaylistModel
+                {
+                    Name = entry.Name,
+                    TrackPaths = resolvedPaths
+                });
+            }
+            else if (resolvedPaths.Count > 0)
+            {
+                existing.TrackPaths = resolvedPaths;
+            }
+        }
+
+        RefreshPlaylistSidebar();
+        RefreshSelectedPlaylistTracks();
+        RefreshLufsChart();
+        _persistence.ScheduleSavePlaylists(Playlists);
+    }
+
+    [RelayCommand]
+    private async Task UploadPlaylistsToTelegramAsync()
+    {
+        if (IsTelegramSyncBusy) return;
+        IsTelegramSyncBusy = true;
+        TelegramStatusText = "Выгрузка плейлистов в Telegram...";
+        try
+        {
+            var (ok, message) = await TelegramSyncService.UploadPlaylistsAsync(TelegramBotToken, TelegramChannelId, Playlists);
+            TelegramStatusText = message;
+            ShowToast(message);
+        }
+        finally
+        {
+            IsTelegramSyncBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UploadSelectedPlaylistTracksToTelegramAsync()
+    {
+        if (IsTelegramSyncBusy) return;
+
+        var tracks = SelectedPlaylistTracks.Count > 0
+            ? SelectedPlaylistTracks.ToList()
+            : CurrentTrack is not null ? [CurrentTrack] : [];
+
+        if (tracks.Count == 0)
+        {
+            TelegramStatusText = "Выбери плейлист с треками или запусти трек для выгрузки.";
+            return;
+        }
+
+        IsTelegramSyncBusy = true;
+        int sent = 0;
+        int failed = 0;
+        string lastError = string.Empty;
+        try
+        {
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                var track = tracks[i];
+                TelegramStatusText = $"Отправка ({i + 1}/{tracks.Count}): {track.Title}...";
+                var (ok, msg) = await TelegramSyncService.UploadTrackAsync(TelegramBotToken, TelegramChannelId, track);
+                if (ok) sent++;
+                else
+                {
+                    failed++;
+                    lastError = msg;
+                }
+                if (i < tracks.Count - 1)
+                    await Task.Delay(350); // gentle pacing against Telegram rate limits
+            }
+
+            // Also upload playlists snapshot right after tracks
+            var plRes = await TelegramSyncService.UploadPlaylistsAsync(TelegramBotToken, TelegramChannelId, Playlists);
+            TelegramStatusText = failed == 0
+                ? $"Выгружено треков: {sent}. {plRes.Message}"
+                : $"Выгружено: {sent}, ошибок: {failed} ({lastError}).";
+            ShowToast(TelegramStatusText);
+        }
+        finally
+        {
+            IsTelegramSyncBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenTelegramCacheFolder()
+    {
+        try
+        {
+            AppPaths.EnsureCreated();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = AppPaths.TelegramCacheDir,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            TelegramStatusText = $"Не удалось открыть папку кэша: {ex.Message}";
+        }
     }
 
     // Property change hooks (debounced persistence!)

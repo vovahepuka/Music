@@ -21,4 +21,10 @@ public sealed class AppSettings
     public LibrarySortField SortField { get; set; } = LibrarySortField.DateAdded;
     public bool SortDescending { get; set; } = true;
     public string? LastTrackPath { get; set; }
+
+    // Telegram Bot API channel sync
+    public string TelegramBotToken { get; set; } = string.Empty;
+    public string TelegramChannelId { get; set; } = string.Empty;
+    public long TelegramLastUpdateId { get; set; }
+    public bool TelegramAutoSyncOnStartup { get; set; }
 }
