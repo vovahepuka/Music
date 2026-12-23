@@ -4,240 +4,588 @@
              xmlns:models="using:NordicAirPlayer.Models"
              x:Class="Music.Android.Views.MainView"
              x:DataType="vm:MainViewModel"
-             Background="#F2F6FC">
+             Background="{DynamicResource SystemRegionBrush}">
 
   <UserControl.Styles>
-    <Style Selector="Border.card">
+    <!-- Crisp Nordic Liquid palette that adapts automatically to Light / Dark -->
+    <Style Selector="Border.pageBg">
+      <Setter Property="Background" Value="#F1F5FB"/>
+    </Style>
+    <Style Selector="Border.surface">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="Padding" Value="14"/>
+      <Setter Property="BorderBrush" Value="#E2E8F0"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Border.miniPlayer">
       <Setter Property="Background" Value="#FFFFFF"/>
       <Setter Property="CornerRadius" Value="18"/>
-      <Setter Property="Padding" Value="14"/>
-      <Setter Property="BoxShadow" Value="0 4 16 0 #120F172A"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="BorderBrush" Value="#DBEAFE"/>
+      <Setter Property="BorderThickness" Value="1"/>
     </Style>
-    <Style Selector="Button.primary">
+    <Style Selector="Border.chromeBar">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#E2E8F0"/>
+    </Style>
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="22"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#0F172A"/>
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="14.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#0F172A"/>
+    </Style>
+    <Style Selector="TextBlock.sub">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#64748B"/>
+    </Style>
+
+    <!-- Override Fluent grey pressed flash on custom row buttons -->
+    <Style Selector="Button.trackRow">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#E6EDF7"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Padding" Value="12,10"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.trackRow:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F1F6FE"/>
+    </Style>
+    <Style Selector="Button.trackRow:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#DBEAFE"/>
+    </Style>
+
+    <Style Selector="Button.softRow">
+      <Setter Property="Background" Value="#F4F7FC"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.softRow:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#DBEAFE"/>
+    </Style>
+
+    <Style Selector="Button.primaryPill">
       <Setter Property="Background" Value="#2563EB"/>
       <Setter Property="Foreground" Value="#FFFFFF"/>
-      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="14,10"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Button.soft">
-      <Setter Property="Background" Value="#E2E8F0"/>
+    <Style Selector="Button.primaryPill:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1D4ED8"/>
+    </Style>
+
+    <Style Selector="Button.softPill">
+      <Setter Property="Background" Value="#E8EEF7"/>
       <Setter Property="Foreground" Value="#0F172A"/>
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="Padding" Value="12,9"/>
       <Setter Property="FontWeight" Value="Medium"/>
-    </Style>
-    <Style Selector="Button.navBtn">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#64748B"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="2,10"/>
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
-    <Style Selector="Button.navBtn.active">
+    <Style Selector="Button.softPill.active">
       <Setter Property="Background" Value="#DBEAFE"/>
       <Setter Property="Foreground" Value="#2563EB"/>
     </Style>
+
+    <Style Selector="Button.iconCircle">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#334155"/>
+      <Setter Property="CornerRadius" Value="99"/>
+      <Setter Property="Width" Value="42"/>
+      <Setter Property="Height" Value="42"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.iconCircle.active">
+      <Setter Property="Background" Value="#DBEAFE"/>
+      <Setter Property="Foreground" Value="#2563EB"/>
+    </Style>
+    <Style Selector="Button.iconCircle:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#DBEAFE"/>
+    </Style>
+
+    <Style Selector="Button.iconMini">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#475569"/>
+      <Setter Property="CornerRadius" Value="99"/>
+      <Setter Property="Width" Value="32"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.iconMini:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E2E8F0"/>
+    </Style>
+
+    <Style Selector="Button.playCircle">
+      <Setter Property="Background" Value="#2563EB"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="CornerRadius" Value="99"/>
+      <Setter Property="Width" Value="68"/>
+      <Setter Property="Height" Value="68"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.playCircle:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1D4ED8"/>
+    </Style>
+
+    <Style Selector="Button.navTab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#64748B"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="2,7"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.navTab.active">
+      <Setter Property="Background" Value="#E0ECFF"/>
+      <Setter Property="Foreground" Value="#2563EB"/>
+    </Style>
+    <Style Selector="Button.navTab:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EFF6FF"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark">
+      <Setter Property="Background" Value="#0B1120"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Border.surface">
+      <Setter Property="Background" Value="#151E32"/>
+      <Setter Property="BorderBrush" Value="#24324E"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Border.miniPlayer">
+      <Setter Property="Background" Value="#151E32"/>
+      <Setter Property="BorderBrush" Value="#2563EB"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Border.chromeBar">
+      <Setter Property="Background" Value="#0F172A"/>
+      <Setter Property="BorderBrush" Value="#1E293B"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark TextBlock.h1">
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark TextBlock.title">
+      <Setter Property="Foreground" Value="#F1F5F9"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark TextBlock.sub">
+      <Setter Property="Foreground" Value="#94A3B8"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.trackRow">
+      <Setter Property="Background" Value="#151E32"/>
+      <Setter Property="BorderBrush" Value="#24324E"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.softRow">
+      <Setter Property="Background" Value="#1E293B"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.softPill">
+      <Setter Property="Background" Value="#1E293B"/>
+      <Setter Property="Foreground" Value="#E2E8F0"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.iconCircle">
+      <Setter Property="Foreground" Value="#CBD5E1"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.iconMini">
+      <Setter Property="Foreground" Value="#CBD5E1"/>
+    </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Border Classes="pageBg" Classes.dark="{Binding IsDarkTheme}">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
 
-    <!-- Top Header -->
-    <Border Grid.Row="0" Background="#FFFFFF" Padding="18,14" BoxShadow="0 2 10 0 #0D0F172A">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Music" FontSize="22" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" Text="{Binding CurrentTitle}" FontSize="12.5" Foreground="#64748B"
-                   MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </Grid>
-    </Border>
-
-    <!-- Main Content -->
-    <Grid Grid.Row="1" Margin="14">
-
-      <!-- TAB 1: TRACKS -->
-      <ScrollViewer IsVisible="{Binding IsTabTracks}">
-        <StackPanel Spacing="10">
-          <TextBlock Text="Треки из Telegram" FontSize="20" FontWeight="Bold" Foreground="#0F172A" Margin="2,0,0,4"/>
-          <ItemsControl ItemsSource="{Binding Tracks}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="models:TrackItem">
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Background="Transparent" Padding="0" Margin="0,0,0,8"
-                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PlayTrackCommand}"
-                        CommandParameter="{Binding}">
-                  <Border Classes="card">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
-                                   Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Artist}" FontSize="12.5" Foreground="#64748B"
-                                   TextTrimming="CharacterEllipsis"/>
-                      </StackPanel>
-                      <TextBlock Grid.Column="1" Text="▶" FontSize="16" Foreground="#2563EB"
-                                 VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </Grid>
-                  </Border>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- TAB 2: PLAYLISTS -->
-      <ScrollViewer IsVisible="{Binding IsTabPlaylists}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="Плейлисты" FontSize="20" FontWeight="Bold" Foreground="#0F172A"/>
-          <ItemsControl ItemsSource="{Binding Playlists}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="models:PlaylistModel">
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Background="Transparent" Padding="0" Margin="0,0,0,8"
-                        Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenPlaylistCommand}"
-                        CommandParameter="{Binding}">
-                  <Border Classes="card">
-                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="#0F172A"/>
-                  </Border>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
-          <Border Classes="card" IsVisible="{Binding HasSelectedPlaylist}">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding SelectedPlaylist.Name}" FontSize="16" FontWeight="Bold"
-                           Foreground="#0F172A" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Classes="primary" Content="Играть"
-                        Command="{Binding PlaySelectedPlaylistCommand}"/>
-              </Grid>
-              <ItemsControl ItemsSource="{Binding SelectedPlaylistTracks}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="models:TrackItem">
-                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Background="#F1F5F9" CornerRadius="12" Padding="10,8" Margin="0,0,0,6"
-                            Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PlayPlaylistTrackCommand}"
-                            CommandParameter="{Binding}">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel>
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="#0F172A"/>
-                          <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="#64748B"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="▶" Foreground="#2563EB" VerticalAlignment="Center"/>
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
+      <!-- TOP HEADER -->
+      <Border Grid.Row="0" Classes="chromeBar" BorderThickness="0,0,0,1" Padding="16,12">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Border Grid.Column="0" Width="32" Height="32" CornerRadius="10" ClipToBounds="True">
+            <Image Source="avares://Music.Android/Assets/app-icon.png" Stretch="UniformToFill"/>
           </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- TAB 3: NOW PLAYING -->
-      <Border Classes="card" IsVisible="{Binding IsTabPlayer}" VerticalAlignment="Center">
-        <StackPanel Spacing="16" Margin="6">
-          <Border Background="#DBEAFE" CornerRadius="20" Height="180" HorizontalAlignment="Stretch">
-            <TextBlock Text="♪" FontSize="72" Foreground="#2563EB"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-
-          <StackPanel Spacing="4" HorizontalAlignment="Center">
-            <TextBlock Text="{Binding CurrentTitle}" FontSize="20" FontWeight="Bold"
-                       Foreground="#0F172A" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
-            <TextBlock Text="{Binding CurrentArtist}" FontSize="14" Foreground="#64748B"
-                       HorizontalAlignment="Center"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+            <TextBlock Text="Music" FontSize="18" FontWeight="Bold" Foreground="#0F172A"/>
+            <TextBlock Text="{Binding TrackCountText}" FontSize="11" Foreground="#64748B"/>
           </StackPanel>
-
-          <StackPanel Spacing="4">
-            <Slider x:Name="SeekSlider"
-                    Minimum="0" Maximum="{Binding DurationSeconds}"
-                    Value="{Binding PositionSeconds, Mode=TwoWay}"/>
-            <Grid ColumnDefinitions="*,*">
-              <TextBlock Text="{Binding ElapsedText}" FontSize="12" Foreground="#64748B"/>
-              <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontSize="12"
-                         Foreground="#64748B" HorizontalAlignment="Right"/>
-            </Grid>
-          </StackPanel>
-
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-            <Button Grid.Column="0" Classes="soft" Content="⏮" FontSize="18"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding PreviousTrackCommand}"/>
-            <Button Grid.Column="1" Classes="primary" Content="{Binding PlayButtonText}" FontSize="15"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding TogglePlayPauseCommand}"/>
-            <Button Grid.Column="2" Classes="soft" Content="⏭" FontSize="18"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding NextTrackCommand}"/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-            <Button Grid.Column="0" Classes="soft" Content="Перемешать"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding ToggleShuffleCommand}"/>
-            <Button Grid.Column="1" Classes="soft" Content="{Binding RepeatLabel}"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding CycleRepeatCommand}"/>
-          </Grid>
-
-          <StackPanel Spacing="4">
-            <TextBlock Text="Громкость" FontSize="12" Foreground="#64748B"/>
-            <Slider Minimum="0" Maximum="100" Value="{Binding VolumePercent, Mode=TwoWay}"/>
-          </StackPanel>
-        </StackPanel>
+          <Button Grid.Column="2" Classes="iconCircle" Width="36" Height="36" Command="{Binding ToggleThemeCommand}">
+            <Panel>
+              <PathIcon Data="{StaticResource IconMoon}" Width="16" Height="16" IsVisible="{Binding !IsDarkTheme}"/>
+              <PathIcon Data="{StaticResource IconSun}" Width="16" Height="16" IsVisible="{Binding IsDarkTheme}"/>
+            </Panel>
+          </Button>
+        </Grid>
       </Border>
 
-      <!-- TAB 4: TELEGRAM SYNC -->
-      <ScrollViewer IsVisible="{Binding IsTabTelegram}">
-        <Border Classes="card">
-          <StackPanel Spacing="12">
-            <TextBlock Text="Синхронизация Telegram" FontSize="18" FontWeight="Bold" Foreground="#0F172A"/>
-            <TextBlock Text="Вставь токен бота от @BotFather (того же, что на ПК) и нажми «Проверить / найти канал», затем «Скачать новое»."
-                       FontSize="12.5" TextWrapping="Wrap" Foreground="#64748B"/>
+      <!-- MAIN CONTENT -->
+      <Grid Grid.Row="1" Margin="12,10,12,6">
 
-            <StackPanel Spacing="4">
-              <TextBlock Text="Токен бота (@BotFather)" FontSize="12" Foreground="#64748B"/>
-              <TextBox Text="{Binding TelegramBotToken}" PasswordChar="•" Watermark="123456789:AAH..." CornerRadius="12"/>
-            </StackPanel>
+        <!-- TAB 1: TRACKS -->
+        <Grid IsVisible="{Binding IsTabTracks}" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Библиотека" Classes="h1" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="softPill" Classes.active="{Binding ShowFavoritesOnly}"
+                    Padding="10,7" Command="{Binding ToggleFavoritesFilterCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Data="{StaticResource IconHeart}" Width="13" Height="13"/>
+                <TextBlock Text="Любимые" FontSize="12"/>
+              </StackPanel>
+            </Button>
+          </Grid>
 
-            <StackPanel Spacing="4">
-              <TextBlock Text="ID или @username канала" FontSize="12" Foreground="#64748B"/>
-              <TextBox Text="{Binding TelegramChannelId}" Watermark="-1005739687167" CornerRadius="12"/>
-            </StackPanel>
+          <Border Grid.Row="1" Background="#FFFFFF" CornerRadius="14" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10,2">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <PathIcon Data="{StaticResource IconSearch}" Width="15" Height="15" Foreground="#64748B" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Поиск по названию или артисту..."
+                       Background="Transparent" BorderThickness="0" Padding="0,8"/>
+            </Grid>
+          </Border>
 
-            <Button Classes="soft" Content="Проверить / найти канал"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding TestTelegramCommand}" IsEnabled="{Binding !IsSyncBusy}"/>
-            <Button Classes="primary" Content="Скачать новое из канала"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SyncTelegramCommand}" IsEnabled="{Binding !IsSyncBusy}"/>
+          <ScrollViewer Grid.Row="2">
+            <ItemsControl ItemsSource="{Binding Tracks}" Margin="0,0,0,8">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:TrackItem">
+                  <Button Classes="trackRow" Margin="0,0,0,8"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PlayTrackCommand}"
+                          CommandParameter="{Binding}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <!-- Track Icon Badge -->
+                      <Border Grid.Column="0" Width="40" Height="40" CornerRadius="12" Background="#EBF2FF">
+                        <PathIcon Data="{StaticResource IconLibrary}" Width="18" Height="18" Foreground="#2563EB"/>
+                      </Border>
 
-            <Border Background="#F1F5F9" CornerRadius="12" Padding="12">
-              <TextBlock Text="{Binding TelegramStatusText}" FontSize="12.5" TextWrapping="Wrap" Foreground="#0F172A"/>
+                      <!-- Title & Artist (strictly trimmed so it NEVER overlaps icons) -->
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="0,0,6,0">
+                        <TextBlock Text="{Binding Title}" Classes="title" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Artist}" Classes="sub" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+
+                      <!-- Favorite Button -->
+                      <Button Grid.Column="2" Classes="iconMini"
+                              Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ToggleFavoriteCommand}"
+                              CommandParameter="{Binding}">
+                        <Panel>
+                          <PathIcon Data="{StaticResource IconHeart}" Width="15" Height="15"
+                                    Foreground="#EC4899" IsVisible="{Binding IsFavorite}"/>
+                          <PathIcon Data="{StaticResource IconHeart}" Width="15" Height="15"
+                                    Foreground="#CBD5E1" IsVisible="{Binding !IsFavorite}"/>
+                        </Panel>
+                      </Button>
+
+                      <!-- Play Triangle Vector -->
+                      <PathIcon Grid.Column="3" Data="{StaticResource IconPlay}" Width="14" Height="14"
+                                Foreground="#2563EB" VerticalAlignment="Center" Margin="2,0,4,0"/>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- TAB 2: PLAYLISTS -->
+        <ScrollViewer IsVisible="{Binding IsTabPlaylists}">
+          <StackPanel Spacing="12" Margin="0,0,0,10">
+            <TextBlock Text="Плейлисты" Classes="h1"/>
+
+            <!-- Create Playlist Row -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" Text="{Binding NewPlaylistName}" Watermark="Новый плейлист..."
+                       Background="#FFFFFF" BorderBrush="#E2E8F0" CornerRadius="14" Padding="12,10"/>
+              <Button Grid.Column="1" Classes="primaryPill" Padding="14,10" Command="{Binding CreatePlaylistCommand}">
+                <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16"/>
+              </Button>
+            </Grid>
+
+            <!-- Playlists List -->
+            <ItemsControl ItemsSource="{Binding Playlists}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:PlaylistModel">
+                  <Button Classes="trackRow" Margin="0,0,0,8"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenPlaylistCommand}"
+                          CommandParameter="{Binding}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <Border Grid.Column="0" Width="38" Height="38" CornerRadius="12" Background="#EBF2FF">
+                        <PathIcon Data="{StaticResource IconPlaylists}" Width="17" Height="17" Foreground="#2563EB"/>
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="title"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      <PathIcon Grid.Column="2" Data="{StaticResource IconPlay}" Width="13" Height="13"
+                                Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Selected Playlist Detail Card -->
+            <Border Classes="surface" IsVisible="{Binding HasSelectedPlaylist}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedPlaylist.Name}" FontSize="16" FontWeight="Bold"
+                               Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding SelectedPlaylistStats}" Classes="sub"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="iconMini" ToolTip.Tip="Добавить текущий трек"
+                          Command="{Binding AddCurrentToSelectedPlaylistCommand}">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="15" Height="15" Foreground="#2563EB"/>
+                  </Button>
+                  <Button Grid.Column="2" Classes="iconMini" ToolTip.Tip="Удалить плейлист"
+                          Command="{Binding DeleteSelectedPlaylistCommand}">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="#EF4444"/>
+                  </Button>
+                  <Button Grid.Column="3" Classes="primaryPill" Padding="14,8"
+                          Command="{Binding PlaySelectedPlaylistCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12"/>
+                      <TextBlock Text="Играть" FontSize="13"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding SelectedPlaylistTracks}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:TrackItem">
+                      <Button Classes="softRow" Margin="0,0,0,6"
+                              Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PlayPlaylistTrackCommand}"
+                              CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0" Spacing="1">
+                            <TextBlock Text="{Binding Title}" Classes="title" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Artist}" Classes="sub" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="iconMini" Width="28" Height="28"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).MoveTrackUpCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconUp}" Width="13" Height="13"/>
+                          </Button>
+                          <Button Grid.Column="2" Classes="iconMini" Width="28" Height="28"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).MoveTrackDownCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconDown}" Width="13" Height="13"/>
+                          </Button>
+                          <Button Grid.Column="3" Classes="iconMini" Width="28" Height="28"
+                                  Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RemoveFromPlaylistCommand}"
+                                  CommandParameter="{Binding}">
+                            <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" Foreground="#94A3B8"/>
+                          </Button>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </Border>
           </StackPanel>
-        </Border>
-      </ScrollViewer>
+        </ScrollViewer>
+
+        <!-- TAB 3: NOW PLAYING (Modern Mobile Design) -->
+        <ScrollViewer IsVisible="{Binding IsTabPlayer}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="18" Margin="8,6,8,14" VerticalAlignment="Center">
+
+            <!-- Large Rounded Album Artwork -->
+            <Border Width="250" Height="250" CornerRadius="28" Background="#DCE8FC"
+                    HorizontalAlignment="Center" ClipToBounds="True"
+                    BoxShadow="0 14 34 0 #262563EB">
+              <Panel>
+                <PathIcon Data="{StaticResource IconLibrary}" Width="84" Height="84"
+                          Foreground="#2563EB" Opacity="0.8" IsVisible="{Binding !HasCoverBitmap}"/>
+                <Image Source="{Binding CurrentCoverBitmap}" Stretch="UniformToFill"
+                       IsVisible="{Binding HasCoverBitmap}"/>
+              </Panel>
+            </Border>
+
+            <!-- Title, Artist & Favorite -->
+            <Grid ColumnDefinitions="*,Auto" Margin="4,4,4,0">
+              <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                <TextBlock Text="{Binding CurrentTitle}" FontSize="22" FontWeight="Bold"
+                           Foreground="#0F172A" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding CurrentArtist}" FontSize="15" Foreground="#64748B"
+                           TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <Button Grid.Column="1" Classes="iconCircle"
+                      Command="{Binding ToggleFavoriteCommand}" CommandParameter="{x:Null}">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconHeart}" Width="21" Height="21"
+                            Foreground="#EC4899" IsVisible="{Binding IsCurrentFavorite}"/>
+                  <PathIcon Data="{StaticResource IconHeart}" Width="21" Height="21"
+                            Foreground="#94A3B8" IsVisible="{Binding !IsCurrentFavorite}"/>
+                </Panel>
+              </Button>
+            </Grid>
+
+            <!-- Seek Slider & Time -->
+            <StackPanel Spacing="2" Margin="2,0">
+              <Slider x:Name="SeekSlider"
+                      Minimum="0" Maximum="{Binding DurationSeconds}"
+                      Value="{Binding PositionSeconds, Mode=TwoWay}"/>
+              <Grid ColumnDefinitions="*,*">
+                <TextBlock Text="{Binding ElapsedText}" FontSize="12" Foreground="#64748B"/>
+                <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontSize="12"
+                           Foreground="#64748B" HorizontalAlignment="Right"/>
+              </Grid>
+            </StackPanel>
+
+            <!-- Vector Transport Controls -->
+            <Grid ColumnDefinitions="*,*,*,*,*" VerticalAlignment="Center">
+              <Button Grid.Column="0" Classes="iconCircle" Classes.active="{Binding IsShuffle}"
+                      HorizontalAlignment="Center" Command="{Binding ToggleShuffleCommand}">
+                <PathIcon Data="{StaticResource IconShuffle}" Width="19" Height="19"/>
+              </Button>
+
+              <Button Grid.Column="1" Classes="iconCircle" Width="48" Height="48"
+                      HorizontalAlignment="Center" Command="{Binding PreviousTrackCommand}">
+                <PathIcon Data="{StaticResource IconPrev}" Width="22" Height="22"/>
+              </Button>
+
+              <Button Grid.Column="2" Classes="playCircle" HorizontalAlignment="Center"
+                      Command="{Binding TogglePlayPauseCommand}">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconPlay}" Width="28" Height="28" IsVisible="{Binding !IsPlaying}" Margin="3,0,0,0"/>
+                  <PathIcon Data="{StaticResource IconPause}" Width="26" Height="26" IsVisible="{Binding IsPlaying}"/>
+                </Panel>
+              </Button>
+
+              <Button Grid.Column="3" Classes="iconCircle" Width="48" Height="48"
+                      HorizontalAlignment="Center" Command="{Binding NextTrackCommand}">
+                <PathIcon Data="{StaticResource IconNext}" Width="22" Height="22"/>
+              </Button>
+
+              <Button Grid.Column="4" Classes="iconCircle" Classes.active="{Binding IsRepeatActive}"
+                      HorizontalAlignment="Center" Command="{Binding CycleRepeatCommand}">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconRepeat}" Width="19" Height="19"/>
+                  <TextBlock Text="{Binding RepeatBadge}" FontSize="9" FontWeight="Bold"
+                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"/>
+                </Panel>
+              </Button>
+            </Grid>
+
+            <!-- Volume Bar -->
+            <Border Classes="surface" Padding="14,10">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <PathIcon Data="{StaticResource IconVolume}" Width="17" Height="17" Foreground="#64748B" VerticalAlignment="Center"/>
+                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding VolumePercent, Mode=TwoWay}"/>
+              </Grid>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- TAB 4: TELEGRAM SYNC -->
+        <ScrollViewer IsVisible="{Binding IsTabTelegram}">
+          <StackPanel Spacing="12" Margin="0,0,0,10">
+            <TextBlock Text="Telegram" Classes="h1"/>
+
+            <Border Classes="surface">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Общая библиотека через закреплённый каталог в канале. Введи токен бота и ID канала."
+                           FontSize="12.5" TextWrapping="Wrap" Foreground="#64748B"/>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Токен бота (@BotFather)" FontSize="12" Foreground="#64748B"/>
+                  <TextBox Text="{Binding TelegramBotToken}" PasswordChar="•" Watermark="123456789:AAH..." CornerRadius="12"/>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="ID или @username канала" FontSize="12" Foreground="#64748B"/>
+                  <TextBox Text="{Binding TelegramChannelId}" Watermark="-1005739687167" CornerRadius="12"/>
+                </StackPanel>
+
+                <Button Classes="softPill" Content="Проверить / найти канал" HorizontalAlignment="Stretch"
+                        Command="{Binding TestTelegramCommand}" IsEnabled="{Binding !IsSyncBusy}"/>
+                <Button Classes="primaryPill" Content="Скачать всё из канала" HorizontalAlignment="Stretch"
+                        Command="{Binding SyncTelegramCommand}" IsEnabled="{Binding !IsSyncBusy}"/>
+                <Button Classes="softPill" HorizontalAlignment="Stretch"
+                        Command="{Binding UploadPlaylistsToTelegramCommand}" IsEnabled="{Binding !IsSyncBusy}">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconUpload}" Width="14" Height="14"/>
+                    <TextBlock Text="Выгрузить плейлисты в канал"/>
+                  </StackPanel>
+                </Button>
+
+                <Border Background="#F1F5F9" CornerRadius="12" Padding="12">
+                  <TextBlock Text="{Binding TelegramStatusText}" FontSize="12.5" TextWrapping="Wrap" Foreground="#0F172A"/>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+      </Grid>
+
+      <!-- PERSISTENT MINI-PLAYER (shown on all tabs except Now Playing) -->
+      <Border Grid.Row="2" Classes="miniPlayer" Margin="12,0,12,8" IsVisible="{Binding ShowMiniPlayer}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+          <Button Grid.Column="0" Background="Transparent" Padding="0" Command="{Binding SelectTabCommand}" CommandParameter="Player">
+            <Border Width="40" Height="40" CornerRadius="11" Background="#DBEAFE" ClipToBounds="True">
+              <Panel>
+                <PathIcon Data="{StaticResource IconLibrary}" Width="17" Height="17" Foreground="#2563EB" IsVisible="{Binding !HasCoverBitmap}"/>
+                <Image Source="{Binding CurrentCoverBitmap}" Stretch="UniformToFill" IsVisible="{Binding HasCoverBitmap}"/>
+              </Panel>
+            </Border>
+          </Button>
+          <Button Grid.Column="1" Background="Transparent" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Command="{Binding SelectTabCommand}" CommandParameter="Player">
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="{Binding CurrentTitle}" Classes="title" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{Binding CurrentArtist}" Classes="sub" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" Classes="iconMini" Width="36" Height="36" Command="{Binding TogglePlayPauseCommand}">
+            <Panel>
+              <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" Foreground="#2563EB" IsVisible="{Binding !IsPlaying}"/>
+              <PathIcon Data="{StaticResource IconPause}" Width="15" Height="15" Foreground="#2563EB" IsVisible="{Binding IsPlaying}"/>
+            </Panel>
+          </Button>
+          <Button Grid.Column="3" Classes="iconMini" Width="36" Height="36" Command="{Binding NextTrackCommand}">
+            <PathIcon Data="{StaticResource IconNext}" Width="16" Height="16" Foreground="#334155"/>
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- BOTTOM VECTOR NAVIGATION BAR -->
+      <Border Grid.Row="3" Classes="chromeBar" BorderThickness="0,1,0,0" Padding="8,7,8,10">
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+          <Button Grid.Column="0" Classes="navTab" Classes.active="{Binding IsTabTracks}"
+                  Command="{Binding SelectTabCommand}" CommandParameter="Tracks">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource IconLibrary}" Width="17" Height="17" HorizontalAlignment="Center"/>
+              <TextBlock Text="Треки" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1" Classes="navTab" Classes.active="{Binding IsTabPlaylists}"
+                  Command="{Binding SelectTabCommand}" CommandParameter="Playlists">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource IconPlaylists}" Width="17" Height="17" HorizontalAlignment="Center"/>
+              <TextBlock Text="Плейлисты" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" Classes="navTab" Classes.active="{Binding IsTabPlayer}"
+                  Command="{Binding SelectTabCommand}" CommandParameter="Player">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource IconListenNow}" Width="17" Height="17" HorizontalAlignment="Center"/>
+              <TextBlock Text="Плеер" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Classes="navTab" Classes.active="{Binding IsTabTelegram}"
+                  Command="{Binding SelectTabCommand}" CommandParameter="Telegram">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource IconUpload}" Width="17" Height="17" HorizontalAlignment="Center"/>
+              <TextBlock Text="Telegram" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
 
     </Grid>
-
-    <!-- Bottom Navigation Bar -->
-    <Border Grid.Row="2" Background="#FFFFFF" Padding="10,8" BoxShadow="0 -2 12 0 #100F172A">
-      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
-        <Button Grid.Column="0" Classes="navBtn" Classes.active="{Binding IsTabPlaylists}"
-                Content="Плейлисты" Command="{Binding SelectTabCommand}" CommandParameter="Playlists"/>
-        <Button Grid.Column="1" Classes="navBtn" Classes.active="{Binding IsTabTracks}"
-                Content="Треки" Command="{Binding SelectTabCommand}" CommandParameter="Tracks"/>
-        <Button Grid.Column="2" Classes="navBtn" Classes.active="{Binding IsTabPlayer}"
-                Content="Плеер" Command="{Binding SelectTabCommand}" CommandParameter="Player"/>
-        <Button Grid.Column="3" Classes="navBtn" Classes.active="{Binding IsTabTelegram}"
-                Content="Telegram" Command="{Binding SelectTabCommand}" CommandParameter="Telegram"/>
-      </Grid>
-    </Border>
-
-  </Grid>
+  </Border>
 </UserControl>

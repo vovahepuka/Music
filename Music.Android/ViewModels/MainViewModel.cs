@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,47 +20,64 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
     private AppSettings _settings = new();
+    private List<TrackItem> _allTracks = [];
     private List<TrackItem> _activeQueue = [];
+    private PlaylistModel? _activePlaylist;
+    private HashSet<string> _favoriteNames = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string FavoritesFile => Path.Combine(AppPaths.DataRoot, "favorites.json");
 
     public ObservableCollection<TrackItem> Tracks { get; } = [];
     public ObservableCollection<PlaylistModel> Playlists { get; } = [];
     public ObservableCollection<TrackItem> SelectedPlaylistTracks { get; } = [];
 
-    // Navigation: "Playlists" | "Tracks" | "Player" | "Telegram"
+    // Navigation: "Tracks" | "Playlists" | "Player" | "Telegram"
     [ObservableProperty] private string _activeTab = "Tracks";
     public bool IsTabPlaylists => ActiveTab == "Playlists";
     public bool IsTabTracks => ActiveTab == "Tracks";
     public bool IsTabPlayer => ActiveTab == "Player";
     public bool IsTabTelegram => ActiveTab == "Telegram";
+    public bool ShowMiniPlayer => CurrentTrack is not null && !IsTabPlayer;
+
+    // Theme
+    [ObservableProperty] private bool _isDarkTheme;
+
+    // Library filtering
+    [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty] private bool _showFavoritesOnly;
+    [ObservableProperty] private string _newPlaylistName = string.Empty;
 
     // Playback state
     [ObservableProperty] private TrackItem? _currentTrack;
+    [ObservableProperty] private Bitmap? _currentCoverBitmap;
     [ObservableProperty] private PlaylistModel? _selectedPlaylist;
     [ObservableProperty] private bool _isPlaying;
     [ObservableProperty] private bool _isShuffle;
     [ObservableProperty] private RepeatMode _repeatMode = RepeatMode.All;
     [ObservableProperty] private double _positionSeconds;
     [ObservableProperty] private double _durationSeconds = 1;
-    [ObservableProperty] private double _volumePercent = 80;
+    [ObservableProperty] private double _volumePercent = 85;
     [ObservableProperty] private bool _isSeeking;
 
-    public string CurrentTitle => CurrentTrack?.Title ?? "Ничего не играет";
-    public string CurrentArtist => CurrentTrack?.Artist ?? "Выбери трек или скачай из Telegram";
-    public string PlayButtonText => IsPlaying ? "Пауза" : "Играть";
-    public string RepeatLabel => RepeatMode switch
-    {
-        RepeatMode.One => "Повтор: 1",
-        RepeatMode.All => "Повтор: все",
-        _ => "Повтор: выкл"
-    };
+    public bool HasCurrentTrack => CurrentTrack is not null;
+    public bool HasCoverBitmap => CurrentCoverBitmap is not null;
+    public string CurrentTitle => CurrentTrack?.Title ?? "Не выбрано";
+    public string CurrentArtist => CurrentTrack?.Artist ?? "Выбери трек";
+    public bool IsCurrentFavorite => CurrentTrack is not null && CurrentTrack.IsFavorite;
+    public bool IsRepeatActive => RepeatMode != RepeatMode.Off;
+    public string RepeatBadge => RepeatMode == RepeatMode.One ? "1" : string.Empty;
     public string ElapsedText => FormatTime(PositionSeconds);
     public string TotalText => FormatTime(DurationSeconds);
+    public string TrackCountText => $"{Tracks.Count} треков";
     public bool HasSelectedPlaylist => SelectedPlaylist is not null;
+    public string SelectedPlaylistStats => SelectedPlaylist is null
+        ? string.Empty
+        : $"{SelectedPlaylistTracks.Count} треков";
 
     // Telegram sync state
     [ObservableProperty] private string _telegramBotToken = string.Empty;
     [ObservableProperty] private string _telegramChannelId = string.Empty;
-    [ObservableProperty] private string _telegramStatusText = "Введи токен бота от @BotFather и нажми «Проверить / найти канал».";
+    [ObservableProperty] private string _telegramStatusText = "Введи токен бота от @BotFather и нажми «Проверить».";
     [ObservableProperty] private bool _isSyncBusy;
 
     public MainViewModel()
@@ -92,16 +112,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsTabTracks));
         OnPropertyChanged(nameof(IsTabPlayer));
         OnPropertyChanged(nameof(IsTabTelegram));
+        OnPropertyChanged(nameof(ShowMiniPlayer));
     }
+
+    partial void OnIsDarkThemeChanged(bool value)
+    {
+        _settings.Theme = value ? "Dark" : "Light";
+        SaveSettings();
+        if (Avalonia.Application.Current is not null)
+            Avalonia.Application.Current.RequestedThemeVariant = value ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
+
+    partial void OnSearchTextChanged(string value) => ApplyTrackFilter();
+    partial void OnShowFavoritesOnlyChanged(bool value) => ApplyTrackFilter();
 
     partial void OnCurrentTrackChanged(TrackItem? value)
     {
+        OnPropertyChanged(nameof(HasCurrentTrack));
+        OnPropertyChanged(nameof(ShowMiniPlayer));
         OnPropertyChanged(nameof(CurrentTitle));
         OnPropertyChanged(nameof(CurrentArtist));
+        OnPropertyChanged(nameof(IsCurrentFavorite));
+        LoadCoverBitmap(value?.CoverPath);
     }
 
-    partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayButtonText));
-    partial void OnRepeatModeChanged(RepeatMode value) => OnPropertyChanged(nameof(RepeatLabel));
+    partial void OnCurrentCoverBitmapChanged(Bitmap? value) => OnPropertyChanged(nameof(HasCoverBitmap));
+    partial void OnRepeatModeChanged(RepeatMode value)
+    {
+        OnPropertyChanged(nameof(IsRepeatActive));
+        OnPropertyChanged(nameof(RepeatBadge));
+    }
     partial void OnPositionSecondsChanged(double value) => OnPropertyChanged(nameof(ElapsedText));
     partial void OnDurationSecondsChanged(double value) => OnPropertyChanged(nameof(TotalText));
 
@@ -134,41 +174,130 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void SelectTab(string tab) => ActiveTab = tab;
 
     [RelayCommand]
+    private void ToggleTheme() => IsDarkTheme = !IsDarkTheme;
+
+    [RelayCommand]
+    private void ToggleFavoritesFilter() => ShowFavoritesOnly = !ShowFavoritesOnly;
+
+    [RelayCommand]
+    private void ToggleFavorite(TrackItem? track)
+    {
+        track ??= CurrentTrack;
+        if (track is null) return;
+
+        track.IsFavorite = !track.IsFavorite;
+        string key = Path.GetFileName(track.FilePath);
+        if (track.IsFavorite) _favoriteNames.Add(key);
+        else _favoriteNames.Remove(key);
+
+        SaveFavorites();
+        OnPropertyChanged(nameof(IsCurrentFavorite));
+        if (ShowFavoritesOnly) ApplyTrackFilter();
+    }
+
+    [RelayCommand]
     private void PlayTrack(TrackItem? track)
     {
         if (track is null || !File.Exists(track.FilePath)) return;
+        _activePlaylist = null;
         _activeQueue = Tracks.ToList();
         StartTrack(track);
-        ActiveTab = "Player";
     }
 
     [RelayCommand]
     private void PlayPlaylistTrack(TrackItem? track)
     {
         if (track is null || !File.Exists(track.FilePath)) return;
+        _activePlaylist = SelectedPlaylist;
         _activeQueue = SelectedPlaylistTracks.ToList();
         StartTrack(track);
-        ActiveTab = "Player";
     }
 
     [RelayCommand]
-    private void OpenPlaylist(PlaylistModel? playlist)
-    {
-        SelectedPlaylist = playlist;
-    }
+    private void OpenPlaylist(PlaylistModel? playlist) => SelectedPlaylist = playlist;
 
     [RelayCommand]
     private void PlaySelectedPlaylist()
     {
         if (SelectedPlaylistTracks.Count == 0) return;
         IsShuffle = false;
+        _activePlaylist = SelectedPlaylist;
         _activeQueue = SelectedPlaylistTracks.ToList();
         StartTrack(SelectedPlaylistTracks[0]);
         ActiveTab = "Player";
     }
 
+    [RelayCommand]
+    private void CreatePlaylist()
+    {
+        string name = string.IsNullOrWhiteSpace(NewPlaylistName)
+            ? $"Плейлист {Playlists.Count + 1}"
+            : NewPlaylistName.Trim();
+
+        var pl = new PlaylistModel { Name = name };
+        Playlists.Add(pl);
+        SelectedPlaylist = pl;
+        NewPlaylistName = string.Empty;
+        SavePlaylists();
+    }
+
+    [RelayCommand]
+    private void DeleteSelectedPlaylist()
+    {
+        if (SelectedPlaylist is null) return;
+        if (ReferenceEquals(SelectedPlaylist, _activePlaylist))
+            _activePlaylist = null;
+        Playlists.Remove(SelectedPlaylist);
+        SelectedPlaylist = Playlists.FirstOrDefault();
+        SavePlaylists();
+    }
+
+    [RelayCommand]
+    private void MoveTrackUp(TrackItem? track) => MovePlaylistTrack(track, -1);
+
+    [RelayCommand]
+    private void MoveTrackDown(TrackItem? track) => MovePlaylistTrack(track, +1);
+
+    private void MovePlaylistTrack(TrackItem? track, int delta)
+    {
+        if (track is null || SelectedPlaylist is null) return;
+        int idx = SelectedPlaylist.TrackPaths.FindIndex(p => string.Equals(p, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        int target = idx + delta;
+        if (idx < 0 || target < 0 || target >= SelectedPlaylist.TrackPaths.Count) return;
+
+        (SelectedPlaylist.TrackPaths[idx], SelectedPlaylist.TrackPaths[target]) =
+            (SelectedPlaylist.TrackPaths[target], SelectedPlaylist.TrackPaths[idx]);
+
+        RefreshSelectedPlaylistTracks();
+        SavePlaylists();
+    }
+
+    [RelayCommand]
+    private void RemoveFromPlaylist(TrackItem? track)
+    {
+        if (track is null || SelectedPlaylist is null) return;
+        SelectedPlaylist.TrackPaths.RemoveAll(p => string.Equals(p, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        RefreshSelectedPlaylistTracks();
+        SavePlaylists();
+    }
+
+    [RelayCommand]
+    private void AddCurrentToSelectedPlaylist()
+    {
+        if (CurrentTrack is null || SelectedPlaylist is null) return;
+        if (!SelectedPlaylist.TrackPaths.Contains(CurrentTrack.FilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            SelectedPlaylist.TrackPaths.Add(CurrentTrack.FilePath);
+            RefreshSelectedPlaylistTracks();
+            SavePlaylists();
+        }
+    }
+
     private void StartTrack(TrackItem track)
     {
+        foreach (var t in _allTracks)
+            t.IsCurrent = ReferenceEquals(t, track);
+
         CurrentTrack = track;
         _player.PlayFile(track.FilePath);
         DurationSeconds = Math.Max(0.1, _player.DurationSeconds);
@@ -315,55 +444,122 @@ public partial class MainViewModel : ObservableObject, IDisposable
         finally { IsSyncBusy = false; }
     }
 
+    [RelayCommand]
+    private async Task UploadPlaylistsToTelegramAsync()
+    {
+        if (IsSyncBusy) return;
+        IsSyncBusy = true;
+        TelegramStatusText = "Выгрузка плейлистов в Telegram...";
+        try
+        {
+            var (_, msg) = await TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists);
+            TelegramStatusText = msg;
+        }
+        finally { IsSyncBusy = false; }
+    }
+
     private void ScanCachedTracks()
     {
         AppPaths.EnsureCreated();
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac" };
 
-        Tracks.Clear();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _allTracks = [];
+
         var files = Directory.EnumerateFiles(AppPaths.TelegramCacheDir)
             .Where(f => allowed.Contains(Path.GetExtension(f)))
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase);
 
-        int i = 1;
         foreach (var file in files)
         {
             var item = new TrackItem
             {
                 FilePath = file,
-                DisplayIndex = i++,
-                Title = Path.GetFileNameWithoutExtension(file),
-                Artist = "Telegram"
+                Title = CleanDisplayTitle(Path.GetFileNameWithoutExtension(file)),
+                Artist = "Неизвестный исполнитель",
+                IsFavorite = _favoriteNames.Contains(Path.GetFileName(file))
             };
+
             try
             {
                 using var tag = TagLib.File.Create(file);
-                if (!string.IsNullOrWhiteSpace(tag.Tag.Title)) item.Title = tag.Tag.Title;
+                if (!string.IsNullOrWhiteSpace(tag.Tag.Title))
+                    item.Title = CleanDisplayTitle(tag.Tag.Title);
                 if (tag.Tag.Performers.Length > 0 && !string.IsNullOrWhiteSpace(tag.Tag.Performers[0]))
-                    item.Artist = tag.Tag.Performers[0];
+                    item.Artist = tag.Tag.Performers[0].Trim();
                 item.DurationSeconds = tag.Properties.Duration.TotalSeconds;
+
+                if (tag.Tag.Pictures.Length > 0)
+                {
+                    var pic = tag.Tag.Pictures[0];
+                    if (pic.Data?.Data is { Length: > 0 } data)
+                    {
+                        string coverPath = Path.Combine(AppPaths.CoversDir, $"{Path.GetFileNameWithoutExtension(file)}.jpg");
+                        if (!File.Exists(coverPath))
+                            File.WriteAllBytes(coverPath, data);
+                        item.CoverPath = coverPath;
+                    }
+                }
             }
             catch { }
-            Tracks.Add(item);
+
+            // Deduplicate identical Title+Artist files downloaded twice under slightly different names
+            string dedupKey = $"{item.Artist}|{item.Title}";
+            if (!seenKeys.Add(dedupKey))
+                continue;
+
+            _allTracks.Add(item);
         }
 
+        ApplyTrackFilter();
         RefreshSelectedPlaylistTracks();
+    }
+
+    private void ApplyTrackFilter()
+    {
+        string q = SearchText?.Trim() ?? string.Empty;
+        IEnumerable<TrackItem> list = _allTracks;
+
+        if (ShowFavoritesOnly)
+            list = list.Where(t => t.IsFavorite);
+        if (!string.IsNullOrEmpty(q))
+            list = list.Where(t =>
+                t.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                t.Artist.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        Tracks.Clear();
+        int i = 1;
+        foreach (var t in list)
+        {
+            t.DisplayIndex = i++;
+            Tracks.Add(t);
+        }
+        OnPropertyChanged(nameof(TrackCountText));
     }
 
     private void ApplySyncedPlaylists(TelegramPlaylistBundle bundle)
     {
-        var byFileName = Tracks
+        var byFileName = _allTracks
             .GroupBy(t => Path.GetFileName(t.FilePath), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
+
+        // Also match by cleaned title if filenames differed slightly
+        var byTitle = _allTracks
+            .GroupBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in bundle.Playlists)
         {
             var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
-            var paths = entry.TrackFileNames
-                .Where(byFileName.ContainsKey)
-                .Select(n => byFileName[n])
-                .ToList();
+            var paths = new List<string>();
+            foreach (var rawName in entry.TrackFileNames)
+            {
+                if (byFileName.TryGetValue(rawName, out var exact))
+                    paths.Add(exact);
+                else if (byTitle.TryGetValue(CleanDisplayTitle(Path.GetFileNameWithoutExtension(rawName)), out var fuzzy))
+                    paths.Add(fuzzy);
+            }
 
             if (existing is null)
                 Playlists.Add(new PlaylistModel { Name = entry.Name, TrackPaths = paths });
@@ -380,8 +576,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void RefreshSelectedPlaylistTracks()
     {
         SelectedPlaylistTracks.Clear();
-        if (SelectedPlaylist is null) return;
-        var map = Tracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+        if (SelectedPlaylist is null)
+        {
+            OnPropertyChanged(nameof(SelectedPlaylistStats));
+            return;
+        }
+
+        var map = _allTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
         int idx = 1;
         foreach (var p in SelectedPlaylist.TrackPaths)
         {
@@ -390,6 +591,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 t.DisplayIndex = idx++;
                 SelectedPlaylistTracks.Add(t);
             }
+        }
+
+        if (_activePlaylist is not null && ReferenceEquals(SelectedPlaylist, _activePlaylist))
+            _activeQueue = SelectedPlaylistTracks.ToList();
+
+        OnPropertyChanged(nameof(SelectedPlaylistStats));
+    }
+
+    private void LoadCoverBitmap(string? path)
+    {
+        try
+        {
+            CurrentCoverBitmap?.Dispose();
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                CurrentCoverBitmap = new Bitmap(path);
+            else
+                CurrentCoverBitmap = null;
+        }
+        catch
+        {
+            CurrentCoverBitmap = null;
         }
     }
 
@@ -405,7 +627,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _telegramBotToken = _settings.TelegramBotToken ?? string.Empty;
         _telegramChannelId = _settings.TelegramChannelId ?? string.Empty;
         _volumePercent = Math.Clamp(_settings.Volume * 100.0, 0, 100);
+        _isDarkTheme = string.Equals(_settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase);
+        if (Avalonia.Application.Current is not null)
+            Avalonia.Application.Current.RequestedThemeVariant = _isDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
         _player.SetVolume((float)_settings.Volume);
+
+        try
+        {
+            if (File.Exists(FavoritesFile))
+            {
+                var list = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(FavoritesFile), _jsonOptions) ?? [];
+                _favoriteNames = new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
 
         try
         {
@@ -439,6 +674,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch { }
     }
 
+    private void SaveFavorites()
+    {
+        try
+        {
+            AppPaths.EnsureCreated();
+            File.WriteAllText(FavoritesFile, JsonSerializer.Serialize(_favoriteNames.ToList(), _jsonOptions));
+        }
+        catch { }
+    }
+
+    private static string CleanDisplayTitle(string raw)
+    {
+        string s = raw.Trim();
+        foreach (var noise in new[] { "(TuneMir.com)", "[audiovk.com]", "(zvukoff.ru)", "(mp3party.net)" })
+            s = s.Replace(noise, string.Empty, StringComparison.OrdinalIgnoreCase);
+        return s.Trim();
+    }
+
     private static string FormatTime(double seconds)
     {
         var ts = TimeSpan.FromSeconds(Math.Max(0, seconds));
@@ -448,6 +701,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        CurrentCoverBitmap?.Dispose();
         _player.Dispose();
     }
 }
