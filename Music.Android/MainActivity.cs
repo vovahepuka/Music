@@ -11,7 +11,7 @@ namespace Music.Android;
 [Activity(
     Label = "Music",
     Icon = "@mipmap/ic_launcher",
-    Theme = "@android:style/Theme.Material.Light.NoActionBar",
+    Theme = "@style/MyTheme.NoActionBar",
     MainLauncher = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode |
                            ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout |
