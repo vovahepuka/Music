@@ -5,7 +5,7 @@ using Music.Android.Views;
 
 namespace Music.Android;
 
-public partial class App : Application
+public partial class App : Avalonia.Application
 {
     public override void Initialize()
     {
