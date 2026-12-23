@@ -241,6 +241,14 @@
     <Style Selector="Border.pageBg.dark Button.iconCircle">
       <Setter Property="Foreground" Value="#CBD5E1"/>
     </Style>
+    <Style Selector="Border.pageBg.dark Button.iconCircle.active">
+      <Setter Property="Background" Value="#1E3A8A"/>
+      <Setter Property="Foreground" Value="#93C5FD"/>
+    </Style>
+    <Style Selector="Border.pageBg.dark Button.softPill.active">
+      <Setter Property="Background" Value="#1E3A8A"/>
+      <Setter Property="Foreground" Value="#93C5FD"/>
+    </Style>
     <Style Selector="Border.pageBg.dark Button.iconMini">
       <Setter Property="Foreground" Value="#CBD5E1"/>
     </Style>
