@@ -2,6 +2,8 @@ using Android.App;
 using Android.Content.PM;
 using Android.OS;
 using Android.Runtime;
+using Android.Widget;
+using Avalonia;
 using Avalonia.Android;
 
 namespace Music.Android;
@@ -15,24 +17,38 @@ namespace Music.Android;
                            ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout |
                            ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden |
                            ConfigChanges.Navigation | ConfigChanges.Density)]
-public class MainActivity : AvaloniaMainActivity
+public class MainActivity : AvaloniaMainActivity<App>
 {
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        return base.CustomizeAppBuilder(builder)
+            .WithInterFont();
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
         {
-            TryWriteCrashLog(e.Exception);
+            TryLogAndReport(e.Exception);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception ex)
-                TryWriteCrashLog(ex);
+                TryLogAndReport(ex);
         };
 
-        base.OnCreate(savedInstanceState);
+        try
+        {
+            base.OnCreate(savedInstanceState);
+        }
+        catch (Exception ex)
+        {
+            TryLogAndReport(ex);
+            throw;
+        }
     }
 
-    private void TryWriteCrashLog(Exception ex)
+    private void TryLogAndReport(Exception ex)
     {
         try
         {
@@ -42,6 +58,13 @@ public class MainActivity : AvaloniaMainActivity
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "music_crash.txt"), ex.ToString());
             }
+        }
+        catch { }
+
+        try
+        {
+            RunOnUiThread(() =>
+                Toast.MakeText(this, $"Crash: {ex.GetType().Name}: {ex.Message}", ToastLength.Long)?.Show());
         }
         catch { }
     }
