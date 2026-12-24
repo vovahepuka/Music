@@ -1099,6 +1099,56 @@
                   <Border Classes="glassCard" Padding="16">
                     <StackPanel Spacing="10">
                       <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Синхронизация через Telegram (Bot API)" FontSize="14.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding TelegramAutoSyncOnStartup}"
+                                      OnContent="Авто" OffContent="Вручную" VerticalAlignment="Center"/>
+                      </Grid>
+                      <TextBlock Text="Создай бота в @BotFather, добавь его администратором в закрытый канал. Лимит скачивания Bot API: 20 МБ на трек."
+                                 FontSize="12" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource SecondaryTextBrush}"/>
+                      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                          <TextBlock Text="Токен бота (@BotFather)" FontSize="11.5"
+                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
+                          <TextBox Text="{Binding TelegramBotToken}" PasswordChar="•"
+                                   Background="{DynamicResource CardSoftBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   BorderBrush="{DynamicResource CardBorderBrush}"
+                                   Watermark="123456789:AAH..." CornerRadius="10"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                          <TextBlock Text="ID или @username канала" FontSize="11.5"
+                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
+                          <TextBox Text="{Binding TelegramChannelId}"
+                                   Background="{DynamicResource CardSoftBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   BorderBrush="{DynamicResource CardBorderBrush}"
+                                   Watermark="-1001234567890 или @my_music" CornerRadius="10"/>
+                        </StackPanel>
+                      </Grid>
+                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                        <Button Classes="glassPill" Content="Проверить / найти канал"
+                                Command="{Binding TestTelegramConnectionCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
+                        <Button Classes="primaryAction" Padding="12,6" Content="Скачать новое из канала"
+                                Command="{Binding SyncTelegramFromChannelCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
+                        <Button Classes="glassPill" Content="Выгрузить плейлисты"
+                                Command="{Binding UploadPlaylistsToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
+                        <Button Classes="glassPill" Content="Выгрузить треки плейлиста"
+                                Command="{Binding UploadSelectedPlaylistTracksToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
+                        <Button Classes="glassPill" Content="Открыть кэш"
+                                Command="{Binding OpenTelegramCacheFolderCommand}"/>
+                      </WrapPanel>
+                      <Border Background="{DynamicResource CardSoftBrush}" CornerRadius="10" Padding="10,7">
+                        <TextBlock Text="{Binding TelegramStatusText}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="glassCard" Padding="16">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Grid.Column="0" Text="Полная синхронизация Telegram (MTProto • до 2 ГБ)" FontSize="14.5" FontWeight="Bold"
                                    Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
                         <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="8,3"
@@ -1114,21 +1164,37 @@
                       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Spacing="4">
                           <TextBlock Text="api_id" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          <TextBox Text="{Binding MtprotoApiId}" Watermark="12345678" CornerRadius="10"/>
+                          <TextBox Text="{Binding MtprotoApiId}"
+                                   Background="{DynamicResource CardSoftBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   BorderBrush="{DynamicResource CardBorderBrush}"
+                                   Watermark="12345678" CornerRadius="10"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4">
                           <TextBlock Text="api_hash" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          <TextBox Text="{Binding MtprotoApiHash}" PasswordChar="•" Watermark="abcdef0123..." CornerRadius="10"/>
+                          <TextBox Text="{Binding MtprotoApiHash}" PasswordChar="•"
+                                   Background="{DynamicResource CardSoftBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   BorderBrush="{DynamicResource CardBorderBrush}"
+                                   Watermark="abcdef0123..." CornerRadius="10"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="4">
                           <TextBlock Text="Номер телефона" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          <TextBox Text="{Binding MtprotoPhone}" Watermark="+79991234567" CornerRadius="10"/>
+                          <TextBox Text="{Binding MtprotoPhone}"
+                                   Background="{DynamicResource CardSoftBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   BorderBrush="{DynamicResource CardBorderBrush}"
+                                   Watermark="+79991234567" CornerRadius="10"/>
                         </StackPanel>
                       </Grid>
 
                       <StackPanel Spacing="4" IsVisible="{Binding MtprotoNeedsVerification}">
                         <TextBlock Text="{Binding MtprotoVerificationPrompt}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                        <TextBox Text="{Binding MtprotoVerificationInput}" Watermark="Введи код или пароль 2FA" CornerRadius="10"/>
+                        <TextBox Text="{Binding MtprotoVerificationInput}"
+                                 Background="{DynamicResource CardSoftBrush}"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"
+                                 BorderBrush="{DynamicResource CardBorderBrush}"
+                                 Watermark="Введи код или пароль 2FA" CornerRadius="10"/>
                       </StackPanel>
 
                       <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
@@ -1164,50 +1230,6 @@
 
                       <Border Background="{DynamicResource CardSoftBrush}" CornerRadius="10" Padding="10,7">
                         <TextBlock Text="{Binding MtprotoStatusText}" FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
-                      </Border>
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="glassCard" Padding="16">
-                    <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="Синхронизация через Telegram (Bot API)" FontSize="14.5" FontWeight="Bold"
-                                   Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
-                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding TelegramAutoSyncOnStartup}"
-                                      OnContent="Авто" OffContent="Вручную" VerticalAlignment="Center"/>
-                      </Grid>
-                      <TextBlock Text="Создай бота в @BotFather, добавь его администратором в закрытый канал. Лимит скачивания Bot API: 20 МБ на трек."
-                                 FontSize="12" TextWrapping="Wrap"
-                                 Foreground="{DynamicResource SecondaryTextBrush}"/>
-                      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <StackPanel Grid.Column="0" Spacing="4">
-                          <TextBlock Text="Токен бота (@BotFather)" FontSize="11.5"
-                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          <TextBox Text="{Binding TelegramBotToken}" PasswordChar="•"
-                                   Watermark="123456789:AAH..." CornerRadius="10"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                          <TextBlock Text="ID или @username канала" FontSize="11.5"
-                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          <TextBox Text="{Binding TelegramChannelId}"
-                                   Watermark="-1001234567890 или @my_music" CornerRadius="10"/>
-                        </StackPanel>
-                      </Grid>
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                        <Button Classes="glassPill" Content="Проверить / найти канал"
-                                Command="{Binding TestTelegramConnectionCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
-                        <Button Classes="primaryAction" Padding="12,6" Content="Скачать новое из канала"
-                                Command="{Binding SyncTelegramFromChannelCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
-                        <Button Classes="glassPill" Content="Выгрузить плейлисты"
-                                Command="{Binding UploadPlaylistsToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
-                        <Button Classes="glassPill" Content="Выгрузить треки плейлиста"
-                                Command="{Binding UploadSelectedPlaylistTracksToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
-                        <Button Classes="glassPill" Content="Открыть кэш"
-                                Command="{Binding OpenTelegramCacheFolderCommand}"/>
-                      </WrapPanel>
-                      <Border Background="{DynamicResource CardSoftBrush}" CornerRadius="10" Padding="10,7">
-                        <TextBlock Text="{Binding TelegramStatusText}" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{DynamicResource PrimaryTextBrush}"/>
                       </Border>
                     </StackPanel>

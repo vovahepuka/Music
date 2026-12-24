@@ -425,6 +425,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsNavPlaylists));
         OnPropertyChanged(nameof(IsNavAudioLab));
         OnPropertyChanged(nameof(IsNavSettings));
+
+        if (value == "Library")
+        {
+            for (int i = 0; i < FilteredTracks.Count; i++)
+                FilteredTracks[i].DisplayIndex = i + 1;
+        }
+        else if (value == "Playlists")
+        {
+            RefreshSelectedPlaylistTracks();
+        }
+        else if (value == "Albums" && SelectedAlbum is not null)
+        {
+            int idx = 1;
+            foreach (var t in SelectedAlbumTracks)
+                t.DisplayIndex = idx++;
+        }
+
         RefreshLufsChart();
     }
 
@@ -1462,22 +1479,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     // File & Folder Importing (supports Drag&Drop folders + optional target playlist)
+    private static string CleanDisplayTitle(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        string x = raw.Trim();
+        foreach (var noise in new[] { "(TuneMir.com)", "[audiovk.com]", "(zvukoff.ru)", "(mp3party.net)" })
+            x = x.Replace(noise, string.Empty, StringComparison.OrdinalIgnoreCase);
+        return x.Trim();
+    }
+
     private static string NormalizeTrackKey(string? artist, string? title)
     {
-        static string Clean(string? s)
-        {
-            if (string.IsNullOrWhiteSpace(s)) return string.Empty;
-            string x = s.Trim();
-            foreach (var noise in new[] { "(TuneMir.com)", "[audiovk.com]", "(zvukoff.ru)", "(mp3party.net)" })
-                x = x.Replace(noise, string.Empty, StringComparison.OrdinalIgnoreCase);
-            return x.Trim().ToLowerInvariant();
-        }
-        return $"{Clean(artist)}|{Clean(title)}";
+        return $"{CleanDisplayTitle(artist).ToLowerInvariant()}|{CleanDisplayTitle(title).ToLowerInvariant()}";
     }
 
     private void DeduplicateLibraryAndPlaylists()
     {
-        if (AllTracks.Count <= 1) return;
+        bool titleCleaned = false;
+        foreach (var t in AllTracks)
+        {
+            string cleaned = CleanDisplayTitle(t.Title);
+            if (!string.IsNullOrEmpty(cleaned) && !string.Equals(t.Title, cleaned, StringComparison.Ordinal))
+            {
+                t.Title = cleaned;
+                titleCleaned = true;
+            }
+        }
+
+        if (AllTracks.Count <= 1)
+        {
+            if (titleCleaned)
+                _persistence.ScheduleSaveLibrary(AllTracks);
+            return;
+        }
 
         var grouped = AllTracks.GroupBy(t => NormalizeTrackKey(t.Artist, t.Title)).ToList();
         var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1518,7 +1552,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (toRemove.Count == 0) return;
+        if (toRemove.Count == 0)
+        {
+            if (titleCleaned)
+            {
+                RebuildViews();
+                _persistence.ScheduleSaveLibrary(AllTracks);
+            }
+            return;
+        }
 
         foreach (var dup in toRemove)
             AllTracks.Remove(dup);
@@ -1586,7 +1628,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var track = new TrackItem
             {
                 FilePath = path,
-                Title = meta.Title,
+                Title = CleanDisplayTitle(meta.Title),
                 Artist = meta.Artist,
                 Album = meta.Album,
                 TrackNumber = meta.TrackNumber,

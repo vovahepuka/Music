@@ -95,6 +95,10 @@ public sealed class MasterDspModifier : SoundModifier
         float vol = _isMuted ? 0f : _masterVolume;
         float targetLufs = _autoLufsEnabled ? _targetLufsGain : 1f;
 
+        float[]? preVolBuf = null;
+        if (!_isMuted && buffer.Length > 0)
+            preVolBuf = new float[buffer.Length];
+
         lock (_eqLock)
         {
             for (int i = 0; i + channels <= buffer.Length; i += channels)
@@ -113,6 +117,15 @@ public sealed class MasterDspModifier : SoundModifier
                 else if (_currentFade > _fadeTarget)
                     _currentFade = MathF.Max(_fadeTarget, _currentFade - _fadeStepPerSample);
 
+                // Capture pre-volume (EQ + LUFS + fade) signal for lively visualizer even at low volume
+                if (preVolBuf is not null)
+                {
+                    float vizScale = _currentLufsGain * _currentFade;
+                    preVolBuf[i] = Math.Clamp(l * vizScale, -1f, 1f);
+                    if (channels >= 2)
+                        preVolBuf[i + 1] = Math.Clamp(r * vizScale, -1f, 1f);
+                }
+
                 float scale = vol * _currentLufsGain * _currentFade;
                 l *= scale;
                 r *= scale;
@@ -127,7 +140,7 @@ public sealed class MasterDspModifier : SoundModifier
             }
         }
 
-        _fft.PushInterleavedStereo(buffer, channels);
+        _fft.PushInterleavedStereo(preVolBuf is not null ? preVolBuf : buffer, channels);
     }
 
     public override float ProcessSample(float sample, int channel)
