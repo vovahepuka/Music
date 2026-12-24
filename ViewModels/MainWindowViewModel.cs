@@ -281,6 +281,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         RebuildLocalizedSortOptions();
         LoadInitialData();
+        DeduplicateLibraryAndPlaylists();
 
         _player.PositionUpdated += OnPlayerPositionUpdated;
         _player.PlayStateChanged += OnPlayerStateChanged;
@@ -1461,6 +1462,91 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     // File & Folder Importing (supports Drag&Drop folders + optional target playlist)
+    private static string NormalizeTrackKey(string? artist, string? title)
+    {
+        static string Clean(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return string.Empty;
+            string x = s.Trim();
+            foreach (var noise in new[] { "(TuneMir.com)", "[audiovk.com]", "(zvukoff.ru)", "(mp3party.net)" })
+                x = x.Replace(noise, string.Empty, StringComparison.OrdinalIgnoreCase);
+            return x.Trim().ToLowerInvariant();
+        }
+        return $"{Clean(artist)}|{Clean(title)}";
+    }
+
+    private void DeduplicateLibraryAndPlaylists()
+    {
+        if (AllTracks.Count <= 1) return;
+
+        var grouped = AllTracks.GroupBy(t => NormalizeTrackKey(t.Artist, t.Title)).ToList();
+        var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var toRemove = new List<TrackItem>();
+
+        foreach (var group in grouped)
+        {
+            var items = group.ToList();
+            if (items.Count <= 1) continue;
+
+            // Keep best entry: prefer non-TelegramCache existing file, then one with custom cover
+            var keeper = items
+                .OrderByDescending(t => File.Exists(t.FilePath) && !t.FilePath.Contains("TelegramCache", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(t => !string.IsNullOrEmpty(t.CoverPath) && Path.GetFileName(t.CoverPath).StartsWith("custom_", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(t => !string.IsNullOrEmpty(t.CoverPath) && File.Exists(t.CoverPath))
+                .First();
+
+            foreach (var dup in items)
+            {
+                if (ReferenceEquals(dup, keeper)) continue;
+
+                // Preserve favorite flag and best cover onto keeper
+                if (dup.IsFavorite)
+                    keeper.IsFavorite = true;
+
+                bool dupHasCustomCover = !string.IsNullOrEmpty(dup.CoverPath) && File.Exists(dup.CoverPath)
+                    && Path.GetFileName(dup.CoverPath).StartsWith("custom_", StringComparison.OrdinalIgnoreCase);
+                bool keeperHasCustomCover = !string.IsNullOrEmpty(keeper.CoverPath) && File.Exists(keeper.CoverPath)
+                    && Path.GetFileName(keeper.CoverPath).StartsWith("custom_", StringComparison.OrdinalIgnoreCase);
+
+                if (dupHasCustomCover && !keeperHasCustomCover)
+                    keeper.CoverPath = dup.CoverPath;
+                else if (string.IsNullOrEmpty(keeper.CoverPath) && !string.IsNullOrEmpty(dup.CoverPath) && File.Exists(dup.CoverPath))
+                    keeper.CoverPath = dup.CoverPath;
+
+                replacements[dup.FilePath] = keeper.FilePath;
+                toRemove.Add(dup);
+            }
+        }
+
+        if (toRemove.Count == 0) return;
+
+        foreach (var dup in toRemove)
+            AllTracks.Remove(dup);
+
+        bool playlistsChanged = false;
+        foreach (var pl in Playlists)
+        {
+            var updated = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in pl.TrackPaths)
+            {
+                string mapped = replacements.TryGetValue(p, out var keepPath) ? keepPath : p;
+                if (seen.Add(mapped))
+                    updated.Add(mapped);
+                if (!string.Equals(mapped, p, StringComparison.OrdinalIgnoreCase))
+                    playlistsChanged = true;
+            }
+            if (updated.Count != pl.TrackPaths.Count)
+                playlistsChanged = true;
+            pl.TrackPaths = updated;
+        }
+
+        RebuildViews();
+        _persistence.ScheduleSaveLibrary(AllTracks);
+        if (playlistsChanged)
+            _persistence.ScheduleSavePlaylists(Playlists);
+    }
+
     public async Task ImportFilePathsAsync(IEnumerable<string> inputPaths, PlaylistModel? targetPlaylist = null)
     {
         var expandedFiles = new List<string>();
@@ -1472,17 +1558,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 expandedFiles.Add(p);
         }
 
-        var existing = AllTracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existingPaths = AllTracks.Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existingByKey = AllTracks
+            .GroupBy(t => NormalizeTrackKey(t.Artist, t.Title))
+            .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
         var addedToLib = new List<TrackItem>();
         var allImportedPaths = new List<string>();
 
         foreach (var path in expandedFiles.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            allImportedPaths.Add(path);
-            if (existing.Contains(path))
+            if (existingPaths.Contains(path))
+            {
+                allImportedPaths.Add(path);
                 continue;
+            }
 
             var meta = await Task.Run(() => _metadataService.ReadMetadata(path));
+            string key = NormalizeTrackKey(meta.Artist, meta.Title);
+
+            // Prevent duplicate songs imported from TelegramCache vs Downloads/Music!
+            if (existingByKey.TryGetValue(key, out var existingSameSong))
+            {
+                allImportedPaths.Add(existingSameSong);
+                continue;
+            }
+
             var track = new TrackItem
             {
                 FilePath = path,
@@ -1497,7 +1597,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             };
             AllTracks.Add(track);
             addedToLib.Add(track);
-            existing.Add(path);
+            allImportedPaths.Add(path);
+            existingPaths.Add(path);
+            existingByKey[key] = path;
         }
 
         int addedToPlaylist = 0;
@@ -1635,16 +1737,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (result.TrackCoversByFileName is { Count: > 0 })
             {
                 bool coverChanged = false;
+                var normalizedCovers = result.TrackCoversByFileName
+                    .ToDictionary(
+                        kv => NormalizeTrackKey(string.Empty, Path.GetFileNameWithoutExtension(kv.Key)),
+                        kv => kv.Value,
+                        StringComparer.OrdinalIgnoreCase);
+
                 foreach (var t in AllTracks)
                 {
                     string fn = Path.GetFileName(t.FilePath);
-                    if (result.TrackCoversByFileName.TryGetValue(fn, out var localCover) && File.Exists(localCover))
+                    string? localCover = null;
+                    if (result.TrackCoversByFileName.TryGetValue(fn, out var exactCov) && File.Exists(exactCov))
+                        localCover = exactCov;
+                    else
                     {
-                        if (!string.Equals(t.CoverPath, localCover, StringComparison.OrdinalIgnoreCase))
-                        {
-                            t.CoverPath = localCover;
-                            coverChanged = true;
-                        }
+                        string titleKey = NormalizeTrackKey(string.Empty, t.Title);
+                        var fuzzyMatch = result.TrackCoversByFileName.FirstOrDefault(kv =>
+                            kv.Key.Contains(t.Title.Split('(')[0].Trim(), StringComparison.OrdinalIgnoreCase));
+                        if (!string.IsNullOrEmpty(fuzzyMatch.Value) && File.Exists(fuzzyMatch.Value))
+                            localCover = fuzzyMatch.Value;
+                        else if (normalizedCovers.TryGetValue(titleKey, out var nCov) && File.Exists(nCov))
+                            localCover = nCov;
+                    }
+
+                    if (localCover is not null && !string.Equals(t.CoverPath, localCover, StringComparison.OrdinalIgnoreCase))
+                    {
+                        t.CoverPath = localCover;
+                        coverChanged = true;
                     }
                 }
                 if (coverChanged)
@@ -1657,6 +1776,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (result.SyncedPlaylists is not null)
                 ApplySyncedPlaylists(result.SyncedPlaylists);
+
+            DeduplicateLibraryAndPlaylists();
 
             if (result.Ok && result.NewLastUpdateId > Settings.TelegramLastUpdateId)
             {
