@@ -673,21 +673,6 @@
                   </ListBox.ItemTemplate>
                 </ListBox>
 
-                <!-- Smart Mood / Tempo Playlist Generator -->
-                <Border Grid.Row="2" Classes="glassCard" Padding="10" Margin="0,10,0,0">
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="Умный подбор по темпу и LUFS" FontSize="11" FontWeight="SemiBold"
-                               Foreground="{DynamicResource SecondaryTextBrush}"/>
-                    <WrapPanel Orientation="Horizontal">
-                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,5,5" FontSize="11" Content="⚡ Энергия"
-                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Energy"/>
-                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,5,5" FontSize="11" Content="🌙 Чилл"
-                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Chill"/>
-                      <Button Classes="glassPill" Padding="8,4" Margin="0,0,0,5" FontSize="11" Content="🎧 Баланс"
-                              Command="{Binding GenerateMoodPlaylistCommand}" CommandParameter="Balanced"/>
-                    </WrapPanel>
-                  </StackPanel>
-                </Border>
               </Grid>
 
               <!-- Right Playlist Detail Column -->
