@@ -18,6 +18,11 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _fullscreenHideCts;
     private TrayIcon? _trayIcon;
     private bool _allowRealExit;
+    private Avalonia.Threading.DispatcherTimer? _lyricScrollTimer;
+    private double _lyricScrollStartY;
+    private double _lyricScrollTargetY;
+    private DateTime _lyricScrollStartUtc;
+    private const double LyricScrollDurationMs = 520.0;
 
     public MainWindow()
     {
@@ -79,6 +84,10 @@ public partial class MainWindow : Window
                 IsVisible = true
             };
             _trayIcon.Clicked += (_, _) => RestoreFromTray();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                try { _trayIcon?.Dispose(); } catch { }
+            };
         }
         catch { }
     }
@@ -133,8 +142,45 @@ public partial class MainWindow : Window
             if (pos is null)
                 return;
 
-            double target = Math.Max(0, pos.Value.Y - FullscreenLyricsScrollViewer.Viewport.Height * 0.42);
-            FullscreenLyricsScrollViewer.Offset = new Vector(0, target);
+            double maxOffset = Math.Max(0, FullscreenLyricsScrollViewer.Extent.Height - FullscreenLyricsScrollViewer.Viewport.Height);
+            double target = Math.Clamp(pos.Value.Y - FullscreenLyricsScrollViewer.Viewport.Height * 0.42, 0, maxOffset);
+
+            _lyricScrollStartY = FullscreenLyricsScrollViewer.Offset.Y;
+            _lyricScrollTargetY = target;
+            if (Math.Abs(_lyricScrollTargetY - _lyricScrollStartY) < 2.0)
+                return;
+
+            _lyricScrollStartUtc = DateTime.UtcNow;
+            if (_lyricScrollTimer is null)
+            {
+                _lyricScrollTimer = new Avalonia.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(16)
+                };
+                _lyricScrollTimer.Tick += (_, _) =>
+                {
+                    if (FullscreenLyricsScrollViewer is null)
+                    {
+                        _lyricScrollTimer.Stop();
+                        return;
+                    }
+
+                    double t = (DateTime.UtcNow - _lyricScrollStartUtc).TotalMilliseconds / LyricScrollDurationMs;
+                    if (t >= 1.0)
+                    {
+                        FullscreenLyricsScrollViewer.Offset = new Vector(0, _lyricScrollTargetY);
+                        _lyricScrollTimer.Stop();
+                        return;
+                    }
+
+                    // Cubic ease-out for silky smooth deceleration
+                    double ease = 1.0 - Math.Pow(1.0 - t, 3);
+                    double y = _lyricScrollStartY + (_lyricScrollTargetY - _lyricScrollStartY) * ease;
+                    FullscreenLyricsScrollViewer.Offset = new Vector(0, y);
+                };
+            }
+
+            _lyricScrollTimer.Start();
         }, Avalonia.Threading.DispatcherPriority.Background);
     }
 

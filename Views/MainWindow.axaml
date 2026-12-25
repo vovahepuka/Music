@@ -1570,14 +1570,14 @@
       <Panel>
         <!-- Ambient Blurred Cover Art Backdrop -->
         <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
-               Stretch="UniformToFill" Opacity="0.24" IsHitTestVisible="False">
+               Stretch="UniformToFill" Opacity="0.14" IsHitTestVisible="False">
           <Image.Effect>
-            <BlurEffect Radius="72"/>
+            <BlurEffect Radius="96"/>
           </Image.Effect>
         </Image>
 
         <!-- Foreground Layout -->
-        <Grid RowDefinitions="Auto,*" Margin="44,28,44,32" MaxWidth="1280" HorizontalAlignment="Stretch">
+        <Grid RowDefinitions="Auto,*" Margin="56,30,56,34" HorizontalAlignment="Stretch">
           <Grid.Styles>
             <Style Selector="TextBlock.lyricLine">
               <Setter Property="Opacity" Value="0.28"/>
@@ -1783,30 +1783,38 @@
                 <ItemsControl ItemsSource="{Binding UpNextQueue}" Margin="0,4,12,24">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:TrackItem">
-                      <Button Classes="rowBtn" Padding="10,8" Margin="0,2" CornerRadius="12"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              Classes.current="{Binding IsCurrent}"
-                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
-                              CommandParameter="{Binding}">
-                        <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="12">
-                          <Border Grid.Column="0" Width="42" Height="42" CornerRadius="9" ClipToBounds="True"
-                                  Background="{DynamicResource CardSoftBrush}">
-                            <Image Stretch="UniformToFill"
-                                   Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
-                          </Border>
-                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource PrimaryTextBrush}"/>
-                            <TextBlock Text="{Binding Artist}" FontSize="11.5"
-                                       TextTrimming="CharacterEllipsis"
+                      <Border Background="{DynamicResource CardGlassBrush}"
+                              BorderBrush="{DynamicResource CardBorderBrush}"
+                              BorderThickness="1"
+                              CornerRadius="12"
+                              Margin="0,3"
+                              Padding="0">
+                        <Button Classes="rowBtn" Padding="10,8" CornerRadius="12"
+                                Background="Transparent"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Classes.current="{Binding IsCurrent}"
+                                Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
+                                CommandParameter="{Binding}">
+                          <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="12">
+                            <Border Grid.Column="0" Width="42" Height="42" CornerRadius="9" ClipToBounds="True"
+                                    Background="{DynamicResource CardSoftBrush}">
+                              <Image Stretch="UniformToFill"
+                                     Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                              <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                         TextTrimming="CharacterEllipsis"
+                                         Foreground="{DynamicResource PrimaryTextBrush}"/>
+                              <TextBlock Text="{Binding Artist}" FontSize="11.5"
+                                         TextTrimming="CharacterEllipsis"
+                                         Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding DurationFormatted}" FontSize="11.5"
+                                       VerticalAlignment="Center"
                                        Foreground="{DynamicResource SecondaryTextBrush}"/>
-                          </StackPanel>
-                          <TextBlock Grid.Column="2" Text="{Binding DurationFormatted}" FontSize="11.5"
-                                     VerticalAlignment="Center"
-                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
-                        </Grid>
-                      </Button>
+                          </Grid>
+                        </Button>
+                      </Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>

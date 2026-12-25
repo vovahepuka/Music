@@ -2212,8 +2212,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
                     if (localCover is not null && !string.Equals(t.CoverPath, localCover, StringComparison.OrdinalIgnoreCase))
                     {
-                        t.CoverPath = localCover;
-                        coverChanged = true;
+                        bool localIsMissingOrPlaceholder = IsPlaceholderOrMissingCover(t.CoverPath);
+                        bool remoteIsPlaceholder = IsPlaceholderOrMissingCover(localCover);
+                        bool localIsCustom = !string.IsNullOrEmpty(t.CoverPath)
+                                             && Path.GetFileName(t.CoverPath).StartsWith("custom_", StringComparison.OrdinalIgnoreCase);
+
+                        // Never let an old Telegram placeholder overwrite an online or custom cover!
+                        if (localIsMissingOrPlaceholder || (!remoteIsPlaceholder && !localIsCustom))
+                        {
+                            t.CoverPath = localCover;
+                            coverChanged = true;
+                        }
                     }
                 }
                 if (coverChanged)
