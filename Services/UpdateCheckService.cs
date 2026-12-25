@@ -13,7 +13,7 @@ public sealed record UpdateCheckResult(
 
 public static class UpdateCheckService
 {
-    public const string CurrentVersion = "1.4.0";
+    public const string CurrentVersion = "1.4.1";
     public const string ReleasesPageUrl = "https://github.com/vovahepuka/Music/releases";
     private const string LatestReleaseApiUrl = "https://api.github.com/repos/vovahepuka/Music/releases/latest";
 

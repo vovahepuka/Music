@@ -2301,6 +2301,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var byFileName = AllTracks
             .GroupBy(t => Path.GetFileName(t.FilePath), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
+        var byBaseName = AllTracks
+            .GroupBy(t => Path.GetFileNameWithoutExtension(t.FilePath), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().FilePath, StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in bundle.Playlists)
         {
@@ -2313,6 +2316,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 if (byFileName.TryGetValue(fileName, out var fullPath))
                     resolvedPaths.Add(fullPath);
+                else if (byBaseName.TryGetValue(Path.GetFileNameWithoutExtension(fileName), out var fuzzyPath))
+                    resolvedPaths.Add(fuzzyPath);
             }
 
             string? syncedCover = null;
@@ -2346,7 +2351,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshPlaylistSidebar();
         RefreshSelectedPlaylistTracks();
         RefreshLufsChart();
-        _persistence.ScheduleSavePlaylists(Playlists);
+        _persistence.SavePlaylists(Playlists);
     }
 
     [RelayCommand]
@@ -2368,6 +2373,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task UploadAllLibraryTracksToTelegramAsync()
+    {
+        if (IsTelegramSyncBusy) return;
+        await UploadTracksToTelegramCoreAsync(AllTracks.ToList(), "библиотеки");
+    }
+
+    [RelayCommand]
     private async Task UploadSelectedPlaylistTracksToTelegramAsync()
     {
         if (IsTelegramSyncBusy) return;
@@ -2376,27 +2388,44 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ? SelectedPlaylistTracks.ToList()
             : CurrentTrack is not null ? [CurrentTrack] : [];
 
+        await UploadTracksToTelegramCoreAsync(tracks, "плейлиста");
+    }
+
+    private async Task UploadTracksToTelegramCoreAsync(List<TrackItem> tracks, string sourceLabel)
+    {
         if (tracks.Count == 0)
         {
-            TelegramStatusText = "Выбери плейлист с треками или запусти трек для выгрузки.";
+            TelegramStatusText = "Нет треков для выгрузки.";
             return;
         }
 
         IsTelegramSyncBusy = true;
         int sent = 0;
+        int skippedExisting = 0;
         int failed = 0;
         string lastError = string.Empty;
         var uploadedEntries = new List<TelegramCatalogTrack>();
         try
         {
+            TelegramStatusText = "Проверка уже выгруженных треков в Telegram...";
+            var alreadyUploaded = await TelegramSyncService.GetUploadedTrackFileNamesAsync(TelegramBotToken, TelegramChannelId);
+
             for (int i = 0; i < tracks.Count; i++)
             {
                 var track = tracks[i];
-                TelegramStatusText = $"Отправка ({i + 1}/{tracks.Count}): {track.Title}...";
+                string fileName = Path.GetFileName(track.FilePath);
+                if (alreadyUploaded.Contains(fileName))
+                {
+                    skippedExisting++;
+                    continue;
+                }
+
+                TelegramStatusText = $"Отправка из {sourceLabel} ({i + 1}/{tracks.Count}): {track.Title}...";
                 var uploadRes = await TelegramSyncService.UploadTrackAsync(TelegramBotToken, TelegramChannelId, track);
                 if (uploadRes.Ok)
                 {
                     sent++;
+                    alreadyUploaded.Add(fileName);
                     if (uploadRes.TrackEntry is not null)
                         uploadedEntries.Add(uploadRes.TrackEntry);
                 }
@@ -2412,8 +2441,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // Publish & pin unified library_catalog.json so any phone/PC can download all tracks forever!
             var plRes = await TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists, uploadedEntries);
             TelegramStatusText = failed == 0
-                ? $"Выгружено треков: {sent}. {plRes.Message}"
-                : $"Выгружено: {sent}, ошибок: {failed} ({lastError}).";
+                ? $"Новых выгружено: {sent}, уже было в TG: {skippedExisting}. {plRes.Message}"
+                : $"Выгружено: {sent}, уже было: {skippedExisting}, ошибок: {failed} ({lastError}). {plRes.Message}";
             ShowToast(TelegramStatusText);
         }
         finally

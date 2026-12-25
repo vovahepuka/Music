@@ -201,7 +201,6 @@ public partial class MainWindow : Window
                 if (Vm?.ShowFullscreenLyrics == true)
                 {
                     FullscreenPlayerOverlay.Opacity = 1.0;
-                    FullscreenPlayerOverlay.CornerRadius = new CornerRadius(0);
                     FullscreenPlayerOverlay.RenderTransform =
                         Avalonia.Media.Transformation.TransformOperations.Parse("scale(1, 1)");
                 }
@@ -210,9 +209,8 @@ public partial class MainWindow : Window
         else
         {
             FullscreenPlayerOverlay.Opacity = 0.0;
-            FullscreenPlayerOverlay.CornerRadius = new CornerRadius(28);
             FullscreenPlayerOverlay.RenderTransform =
-                Avalonia.Media.Transformation.TransformOperations.Parse("scale(0.18, 0.18)");
+                Avalonia.Media.Transformation.TransformOperations.Parse("scale(0.86, 0.86)");
             var cts = new CancellationTokenSource();
             _fullscreenHideCts = cts;
             _ = HideFullscreenOverlayAfterDelayAsync(cts.Token);
@@ -223,7 +221,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            await Task.Delay(330, ct);
+            await Task.Delay(230, ct);
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (!ct.IsCancellationRequested && Vm?.ShowFullscreenLyrics != true)

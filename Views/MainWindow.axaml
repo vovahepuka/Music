@@ -1201,6 +1201,8 @@
                                 Command="{Binding UploadPlaylistsToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
                         <Button Classes="glassPill" Content="Выгрузить треки плейлиста"
                                 Command="{Binding UploadSelectedPlaylistTracksToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
+                        <Button Classes="glassPill" Content="Выгрузить всю библиотеку"
+                                Command="{Binding UploadAllLibraryTracksToTelegramCommand}" IsEnabled="{Binding !IsTelegramSyncBusy}"/>
                         <Button Classes="glassPill" Content="Открыть кэш"
                                 Command="{Binding OpenTelegramCacheFolderCommand}"/>
                       </WrapPanel>
@@ -1579,21 +1581,19 @@
             ClipToBounds="True"
             RenderTransformOrigin="88%,86%"
             Opacity="0"
-            CornerRadius="28"
-            RenderTransform="scale(0.18, 0.18)">
+            RenderTransform="scale(0.86, 0.86)">
       <Border.Transitions>
         <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.26" Easing="CubicEaseOut"/>
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.32" Easing="CubicEaseOut"/>
-          <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.28" Easing="CubicEaseOut"/>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut"/>
         </Transitions>
       </Border.Transitions>
       <Panel>
-        <!-- Ambient Blurred Cover Art Backdrop -->
+        <!-- Ambient Blurred Cover Art Backdrop (lightweight radius for smooth 60 FPS on laptops) -->
         <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
-               Stretch="UniformToFill" Opacity="0.14" IsHitTestVisible="False">
+               Stretch="UniformToFill" Opacity="0.16" IsHitTestVisible="False">
           <Image.Effect>
-            <BlurEffect Radius="96"/>
+            <BlurEffect Radius="28"/>
           </Image.Effect>
         </Image>
 

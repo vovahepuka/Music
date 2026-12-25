@@ -519,6 +519,36 @@ public sealed class TelegramSyncService
         }
     }
 
+    public static async Task<HashSet<string>> GetUploadedTrackFileNamesAsync(
+        string botToken,
+        string channelId,
+        CancellationToken ct = default)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in LoadLocalCatalogTracks())
+        {
+            if (!string.IsNullOrWhiteSpace(t.FileName))
+                names.Add(t.FileName);
+        }
+
+        try
+        {
+            var pinned = await TryFetchPinnedCatalogAsync(botToken.Trim(), channelId.Trim(), null, ct);
+            if (pinned is not null)
+            {
+                SaveLocalCatalogTracks(pinned.Tracks);
+                foreach (var t in pinned.Tracks)
+                {
+                    if (!string.IsNullOrWhiteSpace(t.FileName))
+                        names.Add(t.FileName);
+                }
+            }
+        }
+        catch { }
+
+        return names;
+    }
+
     public static Task<(bool Ok, string Message)> UploadPlaylistsAsync(
         string botToken,
         string channelId,
