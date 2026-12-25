@@ -14,6 +14,8 @@ namespace NordicAirPlayer.Views;
 public partial class MainWindow : Window
 {
     private bool _seekDragActive;
+    private MainWindowViewModel? _subscribedVm;
+    private CancellationTokenSource? _fullscreenHideCts;
 
     public MainWindow()
     {
@@ -31,6 +33,57 @@ public partial class MainWindow : Window
         RootDropTarget.AddHandler(PointerPressedEvent, OnRootPointerPressed, RoutingStrategies.Bubble);
 
         PropertyChanged += OnWindowPropertyChanged;
+        DataContextChanged += OnMainDataContextChanged;
+    }
+
+    private void OnMainDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_subscribedVm is not null)
+            _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+        _subscribedVm = Vm;
+        if (_subscribedVm is not null)
+            _subscribedVm.PropertyChanged += OnVmPropertyChanged;
+    }
+
+    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainWindowViewModel.ShowFullscreenLyrics) || Vm is null)
+            return;
+
+        _fullscreenHideCts?.Cancel();
+        _fullscreenHideCts?.Dispose();
+        _fullscreenHideCts = null;
+
+        if (Vm.ShowFullscreenLyrics)
+        {
+            FullscreenPlayerOverlay.IsVisible = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (Vm?.ShowFullscreenLyrics == true)
+                    FullscreenPlayerOverlay.Classes.Add("open");
+            }, Avalonia.Threading.DispatcherPriority.Render);
+        }
+        else
+        {
+            FullscreenPlayerOverlay.Classes.Remove("open");
+            var cts = new CancellationTokenSource();
+            _fullscreenHideCts = cts;
+            _ = HideFullscreenOverlayAfterDelayAsync(cts.Token);
+        }
+    }
+
+    private async Task HideFullscreenOverlayAfterDelayAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(330, ct);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!ct.IsCancellationRequested && Vm?.ShowFullscreenLyrics != true)
+                    FullscreenPlayerOverlay.IsVisible = false;
+            });
+        }
+        catch (TaskCanceledException) { }
     }
 
     private MainWindowViewModel? Vm => DataContext as MainWindowViewModel;

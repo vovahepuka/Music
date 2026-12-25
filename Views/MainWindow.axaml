@@ -1548,8 +1548,29 @@
     </Border>
 
     <!-- FULLSCREEN NOW PLAYING PLAYER & SYNCED LYRICS (Apple Music / Cider style) -->
-    <Border Background="{DynamicResource MainGlassBrush}" ZIndex="50"
-            IsVisible="{Binding ShowFullscreenLyrics}" ClipToBounds="True">
+    <Border x:Name="FullscreenPlayerOverlay"
+            Background="{DynamicResource MainGlassBrush}" ZIndex="50"
+            IsVisible="False"
+            IsHitTestVisible="{Binding ShowFullscreenLyrics}"
+            ClipToBounds="True"
+            RenderTransformOrigin="88%,86%"
+            Opacity="0"
+            CornerRadius="28"
+            RenderTransform="scale(0.18, 0.18)">
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.26" Easing="CubicEaseOut"/>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.32" Easing="CubicEaseOut"/>
+          <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.28" Easing="CubicEaseOut"/>
+        </Transitions>
+      </Border.Transitions>
+      <Border.Styles>
+        <Style Selector="Border#FullscreenPlayerOverlay.open">
+          <Setter Property="Opacity" Value="1"/>
+          <Setter Property="CornerRadius" Value="0"/>
+          <Setter Property="RenderTransform" Value="scale(1, 1)"/>
+        </Style>
+      </Border.Styles>
       <Panel>
         <!-- Ambient Blurred Cover Art Backdrop -->
         <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
@@ -1600,9 +1621,13 @@
               <Button Classes="glassPill" Padding="11,5" FontSize="11.5" Content="Теги"
                       Command="{Binding OpenTagEditorCommand}" CommandParameter="{x:Null}"/>
             </StackPanel>
-            <Button Grid.Column="3" Classes="iconBtn" Width="36" Height="36" Margin="6,0,0,0"
-                    ToolTip.Tip="Закрыть (Esc)" Command="{Binding ToggleFullscreenLyricsCommand}">
-              <PathIcon Data="{StaticResource IconClose}" Width="16" Height="16"/>
+            <Button Grid.Column="3" Classes="glassPill" Padding="11,5" FontSize="11.5" Margin="6,0,0,0"
+                    ToolTip.Tip="Свернуть к мини-плееру (Esc)"
+                    Command="{Binding ToggleFullscreenLyricsCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Свернуть" VerticalAlignment="Center"/>
+                <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" VerticalAlignment="Center"/>
+              </StackPanel>
             </Button>
           </Grid>
 
