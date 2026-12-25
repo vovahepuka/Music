@@ -97,7 +97,7 @@ public sealed partial class LocalizationService : ObservableObject
         ["DspTransitionTitle"] = ("Анализ громкости и сведение пустоты", "Loudness Analysis & Silence Mixing"),
         ["AutoNormalizeDesc"] = ("Авто-выравнивание громкости под -14 LUFS", "Auto-normalize loudness to -14 LUFS"),
         ["SilenceTrimDesc"] = ("Сведение пустоты в начале и конце трека", "Trim leading & trailing silence gaps"),
-        ["MicroCrossfadeDesc"] = ("Плавный 250 мс микро-кроссфейд без щелчков", "Smooth 250 ms click-free micro-crossfade"),
+        ["MicroCrossfadeDesc"] = ("Плавный кроссфейд между треками", "Smooth crossfade between tracks"),
         ["SilenceThreshold"] = ("Порог тишины:", "Silence threshold:"),
         ["ReanalyzeAll"] = ("Пересчитать LUFS и тишину", "Re-analyze All Tracks"),
 

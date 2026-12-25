@@ -30,6 +30,7 @@ public sealed class AppSettings
     public string TelegramChannelId { get; set; } = string.Empty;
     public long TelegramLastUpdateId { get; set; }
     public bool TelegramAutoSyncOnStartup { get; set; }
+    public List<string> DeletedPlaylistNames { get; set; } = [];
 
     // Telegram MTProto (WTelegramClient) full channel history sync (up to 2 GB)
     public string MtprotoApiId { get; set; } = string.Empty;

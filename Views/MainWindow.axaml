@@ -1529,11 +1529,11 @@
                   </TextBlock>
                 </Grid>
 
-                <!-- Quick Actions: Karaoke Lyrics & Tag Editor -->
+                <!-- Quick Actions: Synced Lyrics & Tag Editor -->
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
                   <Button Grid.Column="0" Classes="glassPill" Padding="8,5" FontSize="11"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                          Content="Караоке" Command="{Binding ToggleFullscreenLyricsCommand}"/>
+                          Content="Текст" Command="{Binding ToggleFullscreenLyricsCommand}"/>
                   <Button Grid.Column="1" Classes="glassPill" Padding="8,5" FontSize="11"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                           Content="Теги" Command="{Binding OpenTagEditorCommand}" CommandParameter="{x:Null}"/>
@@ -1546,9 +1546,29 @@
       </Grid>
     </Border>
 
-    <!-- FULLSCREEN KARAOKE LYRICS OVERLAY -->
+    <!-- FULLSCREEN SYNCED LYRICS OVERLAY (Spotify / Apple Music / Yandex style) -->
     <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding ShowFullscreenLyrics}">
       <Border Classes="glassCard" Margin="60,44" Padding="28">
+        <Border.Styles>
+          <Style Selector="TextBlock.lyricLine">
+            <Setter Property="Opacity" Value="0.30"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="Transitions">
+              <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.25"/>
+                <DoubleTransition Property="FontSize" Duration="0:0:0.22"/>
+              </Transitions>
+            </Setter>
+          </Style>
+          <Style Selector="TextBlock.lyricLine.activeLyric">
+            <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="FontSize" Value="27"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+          </Style>
+        </Border.Styles>
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="18">
           <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
             <Border Grid.Column="0" Width="56" Height="56" CornerRadius="14" ClipToBounds="True"
@@ -1578,8 +1598,7 @@
                             Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
                             CommandParameter="{Binding}">
                       <TextBlock Text="{Binding Text}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="760"
-                                 FontSize="22" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource PrimaryTextBrush}"
+                                 Classes="lyricLine"
                                  Classes.activeLyric="{Binding IsActive}"/>
                     </Button>
                   </DataTemplate>

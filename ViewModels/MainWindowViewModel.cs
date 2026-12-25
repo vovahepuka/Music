@@ -1003,6 +1003,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         var pl = new PlaylistModel { Name = name };
         Playlists.Add(pl);
+        if (Settings.DeletedPlaylistNames.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) > 0)
+            _persistence.ScheduleSaveSettings(Settings);
         RefreshPlaylistSidebar();
         SelectedPlaylist = pl;
         NewPlaylistName = string.Empty;
@@ -1052,9 +1054,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activePlaylist = null;
         int idx = Playlists.IndexOf(SelectedPlaylist);
         Playlists.Remove(SelectedPlaylist);
+        if (!Settings.DeletedPlaylistNames.Contains(deletedName, StringComparer.OrdinalIgnoreCase))
+        {
+            Settings.DeletedPlaylistNames.Add(deletedName);
+            _persistence.ScheduleSaveSettings(Settings);
+        }
         RefreshPlaylistSidebar();
         SelectedPlaylist = Playlists.Count > 0 ? Playlists[Math.Clamp(idx, 0, Playlists.Count - 1)] : null;
         _persistence.ScheduleSavePlaylists(Playlists);
+
+        // Also update pinned Telegram catalog in background so deleted playlist doesn't come back on other devices
+        if (!string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChannelId))
+            _ = TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists);
+
         ShowToast(IsRussian ? $"Плейлист «{deletedName}» удалён" : $"Deleted \"{deletedName}\"");
     }
 
@@ -2015,6 +2027,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         foreach (var entry in bundle.Playlists)
         {
+            if (Settings.DeletedPlaylistNames.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+                continue;
+
             var existing = Playlists.FirstOrDefault(p => string.Equals(p.Name, entry.Name, StringComparison.OrdinalIgnoreCase));
             var resolvedPaths = new List<string>();
             foreach (var fileName in entry.TrackFileNames)
