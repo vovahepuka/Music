@@ -102,8 +102,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<SortOptionItem> LocalizedSortOptions { get; } = [];
     public ObservableCollection<TrackPickerRow> TrackPickerCandidates { get; } = [];
     public ObservableCollection<LyricLine> LyricLines { get; } = [];
+    public ObservableCollection<TrackItem> UpNextQueue { get; } = [];
 
     private List<TrackItem> _activeQueue = [];
+    private int _lastActiveLyricIndex = -1;
+    public event Action<int>? ActiveLyricIndexChanged;
     private PlaylistModel? _activePlaylist;
     private readonly List<TrackItem> _shuffleHistory = [];
     private bool _suppressEqPresetSwitch;
@@ -167,6 +170,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private DateTime? _sleepTimerEndsUtc;
     [ObservableProperty] private string _sleepTimerStatusText = "Выкл";
     [ObservableProperty] private bool _isSleepTimerActive;
+
+    // Fullscreen Player Tab & Batch Cover Fetch
+    [ObservableProperty] private bool _isFullscreenQueueTab;
+    public bool IsFullscreenLyricsTab => !IsFullscreenQueueTab;
+    partial void OnIsFullscreenQueueTabChanged(bool value) => OnPropertyChanged(nameof(IsFullscreenLyricsTab));
+    [ObservableProperty] private bool _isFetchingAllCovers;
+
+    [RelayCommand]
+    private void SetFullscreenTab(string tab)
+    {
+        IsFullscreenQueueTab = string.Equals(tab, "Queue", StringComparison.OrdinalIgnoreCase);
+        if (IsFullscreenQueueTab)
+            RefreshUpNextQueue();
+    }
 
     // Tag Editor Modal
     [ObservableProperty] private bool _isTagEditorOpen;
@@ -631,7 +648,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SelectedPlaylistTracks.Clear();
         if (SelectedPlaylist is not null)
         {
-            var lookup = AllTracks.ToDictionary(t => t.FilePath, StringComparer.OrdinalIgnoreCase);
+            var lookup = AllTracks
+                .GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             int idx = 1;
             foreach (var path in SelectedPlaylist.TrackPaths)
             {
@@ -646,6 +665,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_activePlaylist is not null && ReferenceEquals(SelectedPlaylist, _activePlaylist))
             _activeQueue = SelectedPlaylistTracks.ToList();
 
+        RefreshUpNextQueue();
         OnPropertyChanged(nameof(IsSelectedPlaylistEmpty));
         OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
         OnPropertyChanged(nameof(SelectedPlaylistStatsText));
@@ -747,6 +767,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeQueue = contextQueue.ToList();
         if (_activeQueue.Count == 0)
             _activeQueue = AllTracks.ToList();
+        RefreshUpNextQueue();
 
         if (CurrentTrack is not null)
         {
@@ -1541,6 +1562,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsTagEditorOpen = true;
     }
 
+    private void RefreshUpNextQueue()
+    {
+        UpNextQueue.Clear();
+        var src = _activeQueue.Count > 0 ? _activeQueue : AllTracks.ToList();
+        foreach (var t in src)
+            UpNextQueue.Add(t);
+    }
+
+    private void ApplyCoverToMatchingTracks(TrackItem target, string savedPath, bool rebuildViews = true)
+    {
+        string key = NormalizeTrackKey(target.Artist, target.Title);
+        foreach (var t in AllTracks)
+        {
+            if (ReferenceEquals(t, target)
+                || string.Equals(t.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(key) && string.Equals(NormalizeTrackKey(t.Artist, t.Title), key, StringComparison.OrdinalIgnoreCase)))
+            {
+                t.CoverPath = savedPath;
+            }
+        }
+        target.CoverPath = savedPath;
+        if (CurrentTrack is not null && (ReferenceEquals(CurrentTrack, target)
+            || string.Equals(CurrentTrack.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(key) && string.Equals(NormalizeTrackKey(CurrentTrack.Artist, CurrentTrack.Title), key, StringComparison.OrdinalIgnoreCase))))
+        {
+            CurrentTrack.CoverPath = savedPath;
+            OnPropertyChanged(nameof(CurrentTrack));
+        }
+
+        if (rebuildViews)
+        {
+            RebuildViews();
+            OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
+            _persistence.SaveLibrary(AllTracks);
+        }
+    }
+
     [RelayCommand]
     private async Task FetchCoverOnlineAsync(TrackItem? track)
     {
@@ -1551,15 +1609,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string? saved = await OnlineCoverService.FetchAndSaveCoverAsync(track.Artist, track.Title);
         if (!string.IsNullOrEmpty(saved))
         {
-            track.CoverPath = saved;
-            RebuildViews();
-            OnPropertyChanged(nameof(CurrentTrack));
-            _persistence.ScheduleSaveLibrary(AllTracks);
+            ApplyCoverToMatchingTracks(track, saved, rebuildViews: true);
             ShowToast(IsRussian ? $"Обложка обновлена: {track.Title}" : $"Cover updated: {track.Title}");
         }
         else
         {
             ShowToast(IsRussian ? "Обложка не найдена в iTunes / Deezer" : "Cover not found on iTunes / Deezer");
+        }
+    }
+
+    [RelayCommand]
+    private async Task FetchAllMissingCoversAsync()
+    {
+        if (IsFetchingAllCovers) return;
+        IsFetchingAllCovers = true;
+        try
+        {
+            var targets = AllTracks.Where(t => IsPlaceholderOrMissingCover(t.CoverPath)).ToList();
+            if (targets.Count == 0)
+            {
+                ShowToast(IsRussian ? "У всех треков уже есть обложки!" : "All tracks already have covers!");
+                return;
+            }
+
+            ShowToast(IsRussian ? $"Поиск обложек для {targets.Count} трек..." : $"Fetching covers for {targets.Count} tracks...");
+            int updated = 0;
+            foreach (var track in targets)
+            {
+                string? saved = await OnlineCoverService.FetchAndSaveCoverAsync(track.Artist, track.Title);
+                if (!string.IsNullOrEmpty(saved))
+                {
+                    ApplyCoverToMatchingTracks(track, saved, rebuildViews: false);
+                    updated++;
+                }
+            }
+
+            if (updated > 0)
+            {
+                RebuildViews();
+                OnPropertyChanged(nameof(CurrentTrack));
+                OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
+                _persistence.SaveLibrary(AllTracks);
+            }
+
+            ShowToast(IsRussian
+                ? $"Обложки докачаны: {updated} из {targets.Count}"
+                : $"Fetched covers: {updated} of {targets.Count}");
+        }
+        finally
+        {
+            IsFetchingAllCovers = false;
         }
     }
 
@@ -1650,6 +1749,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void LoadLyricsForTrack(TrackItem? track)
     {
         LyricLines.Clear();
+        _lastActiveLyricIndex = -1;
         HasLyrics = false;
         if (track is null)
         {
@@ -1690,6 +1790,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         for (int i = 0; i < LyricLines.Count; i++)
             LyricLines[i].IsActive = (i == activeIdx);
+
+        if (activeIdx != _lastActiveLyricIndex)
+        {
+            _lastActiveLyricIndex = activeIdx;
+            if (activeIdx >= 0)
+                ActiveLyricIndexChanged?.Invoke(activeIdx);
+        }
     }
 
     [RelayCommand]
@@ -1965,11 +2072,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrEmpty(saved))
             {
                 anyUpdated = true;
-                Dispatcher.UIThread.Post(() =>
-                {
-                    track.CoverPath = saved;
-                    OnPropertyChanged(nameof(CurrentTrack));
-                });
+                Dispatcher.UIThread.Post(() => ApplyCoverToMatchingTracks(track, saved, rebuildViews: false));
             }
         }
 
@@ -1979,7 +2082,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 RebuildViews();
                 OnPropertyChanged(nameof(CurrentTrack));
-                _persistence.ScheduleSaveLibrary(AllTracks);
+                OnPropertyChanged(nameof(SelectedPlaylistCoverPath));
+                _persistence.SaveLibrary(AllTracks);
             });
         }
     }

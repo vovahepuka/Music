@@ -1112,12 +1112,15 @@
 
                   <Border Classes="glassCard" Padding="16">
                     <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="*,Auto,Auto">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding Loc[SettingsWatchedFolders]}" FontSize="14.5" FontWeight="Bold"
                                    Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="glassPill" Margin="6,0" Content="{Binding Loc[RescanFolders]}"
+                        <Button Grid.Column="1" Classes="glassPill" Margin="6,0" Content="Докачать обложки"
+                                ToolTip.Tip="Найти обложки в iTunes / Deezer для всех треков без обложки"
+                                Command="{Binding FetchAllMissingCoversCommand}"/>
+                        <Button Grid.Column="2" Classes="glassPill" Margin="0,0,6,0" Content="{Binding Loc[RescanFolders]}"
                                 Command="{Binding RescanWatchedFoldersCommand}"/>
-                        <Button Grid.Column="2" Classes="primaryAction" Padding="12,6" Content="{Binding Loc[AddFolder]}"
+                        <Button Grid.Column="3" Classes="primaryAction" Padding="12,6" Content="{Binding Loc[AddFolder]}"
                                 Click="OnAddFolderClick"/>
                       </Grid>
                       <ItemsControl ItemsSource="{Binding WatchedFolders}">
@@ -1734,31 +1737,80 @@
               </Grid>
             </StackPanel>
 
-            <!-- Right Column: Progressive Synced Lyrics -->
-            <Grid Grid.Column="1" VerticalAlignment="Stretch">
-              <ScrollViewer IsVisible="{Binding HasLyrics}" VerticalScrollBarVisibility="Auto" Padding="0,24">
-                <ItemsControl ItemsSource="{Binding LyricLines}" HorizontalAlignment="Stretch" Margin="0,12,16,40">
+            <!-- Right Column: Synced Lyrics / Queue Tabs -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12" VerticalAlignment="Stretch">
+              <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+                <Button Classes="glassPill" Padding="14,6" FontSize="12" Content="Текст"
+                        Classes.active="{Binding IsFullscreenLyricsTab}"
+                        Command="{Binding SetFullscreenTabCommand}" CommandParameter="Lyrics"/>
+                <Button Classes="glassPill" Padding="14,6" FontSize="12" Content="Очередь"
+                        Classes.active="{Binding IsFullscreenQueueTab}"
+                        Command="{Binding SetFullscreenTabCommand}" CommandParameter="Queue"/>
+              </StackPanel>
+
+              <!-- Tab 1: Synced Lyrics with Auto-Scroll -->
+              <Grid Grid.Row="1" IsVisible="{Binding IsFullscreenLyricsTab}">
+                <ScrollViewer x:Name="FullscreenLyricsScrollViewer"
+                              IsVisible="{Binding HasLyrics}" VerticalScrollBarVisibility="Auto" Padding="0,24">
+                  <ItemsControl x:Name="FullscreenLyricsItems" ItemsSource="{Binding LyricLines}"
+                                HorizontalAlignment="Stretch" Margin="0,12,16,60">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="srv:LyricLine">
+                        <Button Background="Transparent" Padding="8,10" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left" Cursor="Hand"
+                                Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                                CommandParameter="{Binding}">
+                          <TextBlock Text="{Binding Text}" TextAlignment="Left" TextWrapping="Wrap"
+                                     Classes="lyricLine"
+                                     Classes.activeLyric="{Binding IsActive}"/>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+                <StackPanel IsVisible="{Binding !HasLyrics}" Spacing="14"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding LyricsStatusText}" FontSize="17" TextAlignment="Center"
+                             Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  <Button Classes="glassPill" Padding="14,7" Content="Найти текст в LRCLIB"
+                          HorizontalAlignment="Center" Command="{Binding FetchLyricsOnlineCommand}"/>
+                </StackPanel>
+              </Grid>
+
+              <!-- Tab 2: Up Next Queue -->
+              <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFullscreenQueueTab}"
+                            VerticalScrollBarVisibility="Auto" Padding="0,4">
+                <ItemsControl ItemsSource="{Binding UpNextQueue}" Margin="0,4,12,24">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="srv:LyricLine">
-                      <Button Background="Transparent" Padding="8,10" HorizontalAlignment="Stretch"
-                              HorizontalContentAlignment="Left" Cursor="Hand"
-                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                    <DataTemplate x:DataType="m:TrackItem">
+                      <Button Classes="rowBtn" Padding="10,8" Margin="0,2" CornerRadius="12"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              Classes.current="{Binding IsCurrent}"
+                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).PlayTrackCommand}"
                               CommandParameter="{Binding}">
-                        <TextBlock Text="{Binding Text}" TextAlignment="Left" TextWrapping="Wrap"
-                                   Classes="lyricLine"
-                                   Classes.activeLyric="{Binding IsActive}"/>
+                        <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="12">
+                          <Border Grid.Column="0" Width="42" Height="42" CornerRadius="9" ClipToBounds="True"
+                                  Background="{DynamicResource CardSoftBrush}">
+                            <Image Stretch="UniformToFill"
+                                   Source="{Binding CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock Text="{Binding Artist}" FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="{Binding DurationFormatted}" FontSize="11.5"
+                                     VerticalAlignment="Center"
+                                     Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        </Grid>
                       </Button>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
-              <StackPanel IsVisible="{Binding !HasLyrics}" Spacing="14"
-                          HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="{Binding LyricsStatusText}" FontSize="17" TextAlignment="Center"
-                           Foreground="{DynamicResource SecondaryTextBrush}"/>
-                <Button Classes="glassPill" Padding="14,7" Content="Найти текст в LRCLIB"
-                        HorizontalAlignment="Center" Command="{Binding FetchLyricsOnlineCommand}"/>
-              </StackPanel>
             </Grid>
           </Grid>
         </Grid>

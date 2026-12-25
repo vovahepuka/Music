@@ -16,6 +16,8 @@ public partial class MainWindow : Window
     private bool _seekDragActive;
     private MainWindowViewModel? _subscribedVm;
     private CancellationTokenSource? _fullscreenHideCts;
+    private TrayIcon? _trayIcon;
+    private bool _allowRealExit;
 
     public MainWindow()
     {
@@ -34,15 +36,106 @@ public partial class MainWindow : Window
 
         PropertyChanged += OnWindowPropertyChanged;
         DataContextChanged += OnMainDataContextChanged;
+        Closing += OnWindowClosing;
+        InitializeTrayIcon();
+    }
+
+    private void InitializeTrayIcon()
+    {
+        try
+        {
+            using var iconStream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://NordicAirPlayer/Assets/app-icon.ico"));
+            var menu = new NativeMenu();
+
+            var showItem = new NativeMenuItem("Открыть Music");
+            showItem.Click += (_, _) => RestoreFromTray();
+            menu.Add(showItem);
+
+            var playPauseItem = new NativeMenuItem("Пауза / Воспроизведение");
+            playPauseItem.Click += (_, _) => Vm?.TogglePlayPauseCommand.Execute(null);
+            menu.Add(playPauseItem);
+
+            var nextItem = new NativeMenuItem("Следующий трек");
+            nextItem.Click += (_, _) => Vm?.NextTrackCommand.Execute(null);
+            menu.Add(nextItem);
+
+            menu.Add(new NativeMenuItemSeparator());
+
+            var exitItem = new NativeMenuItem("Выход");
+            exitItem.Click += (_, _) =>
+            {
+                _allowRealExit = true;
+                _trayIcon?.Dispose();
+                _trayIcon = null;
+                Close();
+            };
+            menu.Add(exitItem);
+
+            _trayIcon = new TrayIcon
+            {
+                Icon = new WindowIcon(iconStream),
+                ToolTipText = "Music",
+                Menu = menu,
+                IsVisible = true
+            };
+            _trayIcon.Clicked += (_, _) => RestoreFromTray();
+        }
+        catch { }
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!_allowRealExit && _trayIcon is not null)
+        {
+            e.Cancel = true;
+            Hide();
+        }
     }
 
     private void OnMainDataContextChanged(object? sender, EventArgs e)
     {
         if (_subscribedVm is not null)
+        {
             _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+            _subscribedVm.ActiveLyricIndexChanged -= ScrollActiveLyricIntoView;
+        }
         _subscribedVm = Vm;
         if (_subscribedVm is not null)
+        {
             _subscribedVm.PropertyChanged += OnVmPropertyChanged;
+            _subscribedVm.ActiveLyricIndexChanged += ScrollActiveLyricIntoView;
+        }
+    }
+
+    private void ScrollActiveLyricIntoView(int index)
+    {
+        if (index < 0) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (FullscreenLyricsScrollViewer is null || FullscreenLyricsItems is null)
+                return;
+            if (Vm?.ShowFullscreenLyrics != true || Vm?.IsFullscreenLyricsTab != true)
+                return;
+
+            var container = FullscreenLyricsItems.ContainerFromIndex(index);
+            if (container is not Control itemControl)
+                return;
+
+            var pos = itemControl.TranslatePoint(new Point(0, itemControl.Bounds.Height * 0.5), FullscreenLyricsItems);
+            if (pos is null)
+                return;
+
+            double target = Math.Max(0, pos.Value.Y - FullscreenLyricsScrollViewer.Viewport.Height * 0.42);
+            FullscreenLyricsScrollViewer.Offset = new Vector(0, target);
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
