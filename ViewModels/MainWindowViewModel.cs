@@ -1528,6 +1528,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task FetchCoverOnlineAsync(TrackItem? track)
+    {
+        track ??= _editingTagTrack ?? CurrentTrack;
+        if (track is null) return;
+
+        ShowToast(IsRussian ? $"Поиск обложки: {track.Title}..." : $"Searching cover: {track.Title}...");
+        string? saved = await OnlineCoverService.FetchAndSaveCoverAsync(track.Artist, track.Title);
+        if (!string.IsNullOrEmpty(saved))
+        {
+            track.CoverPath = saved;
+            RebuildViews();
+            OnPropertyChanged(nameof(CurrentTrack));
+            _persistence.ScheduleSaveLibrary(AllTracks);
+            ShowToast(IsRussian ? $"Обложка обновлена: {track.Title}" : $"Cover updated: {track.Title}");
+        }
+        else
+        {
+            ShowToast(IsRussian ? "Обложка не найдена в iTunes / Deezer" : "Cover not found on iTunes / Deezer");
+        }
+    }
+
+    [RelayCommand]
     private void CloseTagEditor()
     {
         IsTagEditorOpen = false;
@@ -1891,11 +1913,60 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ShowToast(IsRussian ? $"Добавлено треков: {addedToLib.Count}" : $"Imported {addedToLib.Count} tracks");
 
             if (addedToLib.Count > 0)
+            {
+                _ = FetchMissingCoversInBackgroundAsync(addedToLib);
                 await AnalyzeTracksAsync(addedToLib);
+            }
         }
         else if (expandedFiles.Count > 0)
         {
             ShowToast(IsRussian ? "Эти треки уже есть в библиотеке" : "Tracks are already in your library");
+        }
+    }
+
+    private static bool IsPlaceholderOrMissingCover(string? coverPath)
+    {
+        if (string.IsNullOrWhiteSpace(coverPath) || !File.Exists(coverPath))
+            return true;
+
+        string dir = Path.GetDirectoryName(coverPath) ?? string.Empty;
+        if (!string.Equals(dir, AppPaths.CoversDir, StringComparison.OrdinalIgnoreCase))
+            return false; // sidecar folder artwork
+
+        string name = Path.GetFileName(coverPath);
+        return !name.StartsWith("custom_", StringComparison.OrdinalIgnoreCase)
+               && !name.StartsWith("online_", StringComparison.OrdinalIgnoreCase)
+               && !name.Contains("_art.", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task FetchMissingCoversInBackgroundAsync(IReadOnlyList<TrackItem> tracks)
+    {
+        bool anyUpdated = false;
+        foreach (var track in tracks)
+        {
+            if (!IsPlaceholderOrMissingCover(track.CoverPath))
+                continue;
+
+            string? saved = await OnlineCoverService.FetchAndSaveCoverAsync(track.Artist, track.Title);
+            if (!string.IsNullOrEmpty(saved))
+            {
+                anyUpdated = true;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    track.CoverPath = saved;
+                    OnPropertyChanged(nameof(CurrentTrack));
+                });
+            }
+        }
+
+        if (anyUpdated)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                RebuildViews();
+                OnPropertyChanged(nameof(CurrentTrack));
+                _persistence.ScheduleSaveLibrary(AllTracks);
+            });
         }
     }
 

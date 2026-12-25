@@ -1671,10 +1671,12 @@
                      Background="{DynamicResource CardSoftBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
                      BorderBrush="{DynamicResource CardBorderBrush}" CornerRadius="10"/>
           </StackPanel>
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,6,0,0">
-            <Button Grid.Column="0" Classes="glassPill" Content="Отмена" HorizontalAlignment="Stretch"
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" Margin="0,6,0,0">
+            <Button Grid.Column="0" Classes="glassPill" Content="Найти обложку" HorizontalAlignment="Stretch"
+                    Command="{Binding FetchCoverOnlineCommand}" CommandParameter="{x:Null}"/>
+            <Button Grid.Column="1" Classes="glassPill" Content="Отмена" HorizontalAlignment="Stretch"
                     Command="{Binding CloseTagEditorCommand}"/>
-            <Button Grid.Column="1" Classes="primaryAction" Content="Сохранить в файл" HorizontalAlignment="Stretch"
+            <Button Grid.Column="2" Classes="primaryAction" Content="Сохранить" HorizontalAlignment="Stretch"
                     Command="{Binding SaveTagEditorCommand}"/>
           </Grid>
         </StackPanel>
