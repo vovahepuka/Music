@@ -1582,8 +1582,16 @@
               <TextBlock Text="{Binding CurrentTrack.Artist}" FontSize="14"
                          Foreground="{DynamicResource SecondaryTextBrush}"/>
             </StackPanel>
-            <Button Grid.Column="2" Classes="glassPill" Content="Найти в LRCLIB"
-                    Command="{Binding FetchLyricsOnlineCommand}"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="−0.5с"
+                      ToolTip.Tip="Текст раньше" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="-0.5"/>
+              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="{Binding LyricOffsetText}"
+                      ToolTip.Tip="Сбросить сдвиг текста" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="0"/>
+              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="+0.5с"
+                      ToolTip.Tip="Текст позже (если опережает песню)" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="+0.5"/>
+              <Button Classes="glassPill" Content="Найти в LRCLIB" Margin="4,0,0,0"
+                      Command="{Binding FetchLyricsOnlineCommand}"/>
+            </StackPanel>
             <Button Grid.Column="3" Classes="iconBtn" Command="{Binding ToggleFullscreenLyricsCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="16" Height="16"/>
             </Button>

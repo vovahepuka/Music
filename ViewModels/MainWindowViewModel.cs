@@ -157,6 +157,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private VisualizerMode _visualizerMode = VisualizerMode.SpectrumBars;
     [ObservableProperty] private bool _showLyricsPanel;
     [ObservableProperty] private bool _showFullscreenLyrics;
+    [ObservableProperty] private double _lyricOffsetSeconds;
+    public string LyricOffsetText => LyricOffsetSeconds >= 0 ? $"+{LyricOffsetSeconds:0.0} с" : $"{LyricOffsetSeconds:0.0} с";
     [ObservableProperty] private bool _hasLyrics;
     [ObservableProperty] private string _lyricsStatusText = "Нет .lrc файла рядом с треком";
 
@@ -272,6 +274,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _autoLufsEnabled = Settings.AutoLufsEnabled;
         _microCrossfadeEnabled = Settings.MicroCrossfadeEnabled;
         _crossfadeDurationSeconds = Math.Clamp(Settings.CrossfadeDurationSeconds, 0.05, 12.0);
+        _lyricOffsetSeconds = Settings.LyricOffsetSeconds;
         _activeEqPreset = Settings.ActiveEqPreset;
         _activeRoomProfile = string.IsNullOrWhiteSpace(Settings.ActiveRoomProfile) ? "Flat Room" : Settings.ActiveRoomProfile;
         _activeHeadphoneProfile = string.IsNullOrWhiteSpace(Settings.ActiveHeadphoneProfile) ? "None" : Settings.ActiveHeadphoneProfile;
@@ -1563,7 +1566,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void SeekToLyric(LyricLine? line)
     {
         if (line is null) return;
-        SeekTo(line.TimeSeconds);
+        SeekTo(Math.Max(0, line.TimeSeconds + LyricOffsetSeconds));
+    }
+
+    partial void OnLyricOffsetSecondsChanged(double value)
+    {
+        OnPropertyChanged(nameof(LyricOffsetText));
+        Settings.LyricOffsetSeconds = value;
+        _persistence.ScheduleSaveSettings(Settings);
+        UpdateActiveLyricLine(PositionSeconds);
+    }
+
+    [RelayCommand]
+    private void AdjustLyricOffset(string deltaStr)
+    {
+        if (string.Equals(deltaStr, "0", StringComparison.Ordinal))
+            LyricOffsetSeconds = 0;
+        else if (double.TryParse(deltaStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double delta))
+            LyricOffsetSeconds = Math.Clamp(Math.Round(LyricOffsetSeconds + delta, 1), -15.0, 15.0);
     }
 
     public void LoadLyricsForPath(string lrcPath)
@@ -1605,10 +1625,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (LyricLines.Count == 0)
             return;
 
+        double effectivePos = posSec - LyricOffsetSeconds;
         int activeIdx = -1;
         for (int i = 0; i < LyricLines.Count; i++)
         {
-            if (LyricLines[i].TimeSeconds <= posSec + 0.15)
+            if (LyricLines[i].TimeSeconds <= effectivePos)
                 activeIdx = i;
             else
                 break;
