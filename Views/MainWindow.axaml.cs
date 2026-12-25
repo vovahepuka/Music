@@ -22,6 +22,8 @@ public partial class MainWindow : Window
 
         SeekSlider.AddHandler(PointerPressedEvent, OnSeekPointerPressed, RoutingStrategies.Tunnel);
         SeekSlider.AddHandler(PointerReleasedEvent, OnSeekPointerReleasedEvent, RoutingStrategies.Tunnel);
+        FullscreenSeekSlider.AddHandler(PointerPressedEvent, OnSeekPointerPressed, RoutingStrategies.Tunnel);
+        FullscreenSeekSlider.AddHandler(PointerReleasedEvent, OnSeekPointerReleasedEvent, RoutingStrategies.Tunnel);
 
         RootDropTarget.AddHandler(DragDrop.DragEnterEvent, OnDragEnter);
         RootDropTarget.AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
@@ -257,10 +259,11 @@ public partial class MainWindow : Window
     {
         if (!_seekDragActive) return;
         _seekDragActive = false;
+        var slider = sender as Slider ?? SeekSlider;
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (SeekSlider is not null)
-                Vm?.EndSeek(SeekSlider.Value);
+            if (slider is not null)
+                Vm?.EndSeek(slider.Value);
         });
     }
 
@@ -268,8 +271,9 @@ public partial class MainWindow : Window
     {
         if (!_seekDragActive) return;
         _seekDragActive = false;
-        if (SeekSlider is not null)
-            Vm?.EndSeek(SeekSlider.Value);
+        var slider = sender as Slider ?? SeekSlider;
+        if (slider is not null)
+            Vm?.EndSeek(slider.Value);
     }
 
     private async void OnAddFilesClick(object? sender, RoutedEventArgs e) => await PickAndAddFilesAsync(null);
@@ -331,6 +335,12 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && Vm.IsTrackPickerOpen)
         {
             Vm.CloseTrackPickerCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && Vm.ShowFullscreenLyrics)
+        {
+            Vm.ToggleFullscreenLyricsCommand.Execute(null);
             e.Handled = true;
             return;
         }

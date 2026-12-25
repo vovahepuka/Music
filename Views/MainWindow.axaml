@@ -1529,11 +1529,12 @@
                   </TextBlock>
                 </Grid>
 
-                <!-- Quick Actions: Synced Lyrics & Tag Editor -->
+                <!-- Quick Actions: Fullscreen Player & Lyrics / Tag Editor -->
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
                   <Button Grid.Column="0" Classes="glassPill" Padding="8,5" FontSize="11"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                          Content="Текст" Command="{Binding ToggleFullscreenLyricsCommand}"/>
+                          Content="Плеер" ToolTip.Tip="Открыть большой плеер с текстом"
+                          Command="{Binding ToggleFullscreenLyricsCommand}"/>
                   <Button Grid.Column="1" Classes="glassPill" Padding="8,5" FontSize="11"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                           Content="Теги" Command="{Binding OpenTagEditorCommand}" CommandParameter="{x:Null}"/>
@@ -1546,100 +1547,203 @@
       </Grid>
     </Border>
 
-    <!-- FULLSCREEN SYNCED LYRICS OVERLAY (Spotify / Apple Music / Yandex style) -->
-    <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding ShowFullscreenLyrics}">
-      <Border Classes="glassCard" Margin="60,44" Padding="28">
-        <Border.Styles>
-          <Style Selector="TextBlock.lyricLine">
-            <Setter Property="Opacity" Value="0.30"/>
-            <Setter Property="FontSize" Value="20"/>
-            <Setter Property="FontWeight" Value="Medium"/>
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
-            <Setter Property="Transitions">
-              <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.25"/>
-                <DoubleTransition Property="FontSize" Duration="0:0:0.22"/>
-              </Transitions>
-            </Setter>
-          </Style>
-          <Style Selector="TextBlock.lyricLine.activeLyric">
-            <Setter Property="Opacity" Value="1.0"/>
-            <Setter Property="FontSize" Value="27"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-          </Style>
-        </Border.Styles>
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="18">
-          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="14" ClipToBounds="True"
-                    Background="{DynamicResource CardSoftBrush}">
-              <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
-                     Stretch="UniformToFill"/>
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-              <TextBlock Text="{Binding CurrentTrack.Title}" FontSize="22" FontWeight="Bold"
-                         Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Text="{Binding CurrentTrack.Artist}" FontSize="14"
+    <!-- FULLSCREEN NOW PLAYING PLAYER & SYNCED LYRICS (Apple Music / Cider style) -->
+    <Border Background="{DynamicResource AppBgBrush}" IsVisible="{Binding ShowFullscreenLyrics}" ClipToBounds="True">
+      <Panel>
+        <!-- Ambient Blurred Cover Art Backdrop -->
+        <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
+               Stretch="UniformToFill" Opacity="0.22" IsHitTestVisible="False">
+          <Image.Effect>
+            <BlurEffect Radius="64"/>
+          </Image.Effect>
+        </Image>
+
+        <!-- Foreground Layout -->
+        <Grid RowDefinitions="Auto,*" Margin="44,28,44,32" MaxWidth="1280" HorizontalAlignment="Stretch">
+          <Grid.Styles>
+            <Style Selector="TextBlock.lyricLine">
+              <Setter Property="Opacity" Value="0.28"/>
+              <Setter Property="FontSize" Value="22"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+              <Setter Property="Transitions">
+                <Transitions>
+                  <DoubleTransition Property="Opacity" Duration="0:0:0.25"/>
+                  <DoubleTransition Property="FontSize" Duration="0:0:0.22"/>
+                </Transitions>
+              </Setter>
+            </Style>
+            <Style Selector="TextBlock.lyricLine.activeLyric">
+              <Setter Property="Opacity" Value="1.0"/>
+              <Setter Property="FontSize" Value="30"/>
+              <Setter Property="FontWeight" Value="Bold"/>
+              <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Style>
+          </Grid.Styles>
+
+          <!-- Top Bar -->
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,20">
+            <Border Grid.Column="0" Classes="glassPill" Padding="12,5" VerticalAlignment="Center" IsHitTestVisible="False">
+              <TextBlock Text="Сейчас играет" FontSize="12" FontWeight="SemiBold"
                          Foreground="{DynamicResource SecondaryTextBrush}"/>
-            </StackPanel>
+            </Border>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="−0.5с"
+              <Button Classes="glassPill" Padding="9,5" FontSize="11.5" Content="−0.5с"
                       ToolTip.Tip="Текст раньше" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="-0.5"/>
-              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="{Binding LyricOffsetText}"
+              <Button Classes="glassPill" Padding="9,5" FontSize="11.5" Content="{Binding LyricOffsetText}"
                       ToolTip.Tip="Сбросить сдвиг текста" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="0"/>
-              <Button Classes="glassPill" Padding="8,5" FontSize="11.5" Content="+0.5с"
+              <Button Classes="glassPill" Padding="9,5" FontSize="11.5" Content="+0.5с"
                       ToolTip.Tip="Текст позже (если опережает песню)" Command="{Binding AdjustLyricOffsetCommand}" CommandParameter="+0.5"/>
-              <Button Classes="glassPill" Content="Найти в LRCLIB" Margin="4,0,0,0"
+              <Button Classes="glassPill" Padding="11,5" FontSize="11.5" Content="Найти в LRCLIB" Margin="4,0,0,0"
                       Command="{Binding FetchLyricsOnlineCommand}"/>
+              <Button Classes="glassPill" Padding="11,5" FontSize="11.5" Content="Теги"
+                      Command="{Binding OpenTagEditorCommand}" CommandParameter="{x:Null}"/>
             </StackPanel>
-            <Button Grid.Column="3" Classes="iconBtn" Command="{Binding ToggleFullscreenLyricsCommand}">
+            <Button Grid.Column="3" Classes="iconBtn" Width="36" Height="36" Margin="6,0,0,0"
+                    ToolTip.Tip="Закрыть (Esc)" Command="{Binding ToggleFullscreenLyricsCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="16" Height="16"/>
             </Button>
           </Grid>
 
-          <Grid Grid.Row="1">
-            <ScrollViewer IsVisible="{Binding HasLyrics}" VerticalScrollBarVisibility="Auto">
-              <ItemsControl ItemsSource="{Binding LyricLines}" HorizontalAlignment="Center" Margin="0,20">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="srv:LyricLine">
-                    <Button Background="Transparent" Padding="12,8" HorizontalAlignment="Center"
-                            Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
-                            CommandParameter="{Binding}">
-                      <TextBlock Text="{Binding Text}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="760"
-                                 Classes="lyricLine"
-                                 Classes.activeLyric="{Binding IsActive}"/>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-            <TextBlock Text="{Binding LyricsStatusText}" IsVisible="{Binding !HasLyrics}"
-                       FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Grid>
+          <!-- 50/50 Split: Left Big Player / Right Synced Lyrics -->
+          <Grid Grid.Row="1" ColumnDefinitions="1*,1.15*" ColumnSpacing="56">
+            <!-- Left Column: Big Album Cover + Metadata + Controls -->
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Width="360" MaxWidth="380" Spacing="18">
+              <Button Classes="coverEditBtn" HorizontalAlignment="Center"
+                      Click="OnChangeCurrentTrackCoverClick"
+                      ToolTip.Tip="{Binding Loc[ChangeTrackCover]}">
+                <Border Width="300" Height="300" CornerRadius="22" ClipToBounds="True"
+                        Background="{DynamicResource CardSoftBrush}"
+                        BoxShadow="0 22 48 0 #380B192C">
+                  <Grid>
+                    <Image Stretch="UniformToFill"
+                           Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"/>
+                    <Border Classes="coverEditBadge" Width="32" Height="32" CornerRadius="16"
+                            Background="#B80F172A" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12">
+                      <PathIcon Data="{StaticResource IconImageEdit}" Width="15" Height="15" Foreground="White"/>
+                    </Border>
+                  </Grid>
+                </Border>
+              </Button>
 
-          <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
-            <TextBlock Grid.Column="0" Text="{Binding ElapsedTimeText}" FontSize="12"
-                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
-              <Button Classes="iconBtn" Command="{Binding PreviousTrackCommand}">
-                <PathIcon Data="{StaticResource IconPrev}" Width="18" Height="18"/>
-              </Button>
-              <Button Classes="playBtn" Width="46" Height="46" CornerRadius="23" Command="{Binding TogglePlayPauseCommand}">
-                <Panel>
-                  <PathIcon Data="{StaticResource IconPlay}" Width="20" Height="20" IsVisible="{Binding !IsPlaying}" Margin="2,0,0,0"/>
-                  <PathIcon Data="{StaticResource IconPause}" Width="18" Height="18" IsVisible="{Binding IsPlaying}"/>
-                </Panel>
-              </Button>
-              <Button Classes="iconBtn" Command="{Binding NextTrackCommand}">
-                <PathIcon Data="{StaticResource IconNext}" Width="18" Height="18"/>
-              </Button>
+              <!-- Track Title / Artist / Album + Favorite -->
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,4,2,0">
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Music'}"
+                             FontSize="26" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource PrimaryTextBrush}"/>
+                  <TextBlock Text="{Binding CurrentTrack.Artist, FallbackValue=''}"
+                             FontSize="15.5" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  <TextBlock Text="{Binding CurrentTrack.Album, FallbackValue=''}"
+                             FontSize="12.5" TextTrimming="CharacterEllipsis" Opacity="0.72"
+                             Foreground="{DynamicResource SecondaryTextBrush}"/>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="iconBtn" VerticalAlignment="Center"
+                        Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding CurrentTrack}">
+                  <PathIcon Data="{StaticResource IconHeart}" Width="22" Height="22"
+                            Foreground="{DynamicResource PeakCoralBrush}"
+                            Opacity="{Binding CurrentTrack.IsFavorite, FallbackValue=0.28, Converter={x:Static conv:BoolToHeartOpacityConverter.Instance}}"/>
+                </Button>
+              </Grid>
+
+              <!-- Seek Bar -->
+              <StackPanel Spacing="4">
+                <Slider x:Name="FullscreenSeekSlider"
+                        Minimum="0"
+                        Maximum="{Binding DurationSeconds}"
+                        Value="{Binding PositionSeconds, Mode=OneWay}"
+                        PointerCaptureLost="OnSeekPointerReleased" />
+                <Grid ColumnDefinitions="*,*">
+                  <TextBlock Grid.Column="0" Text="{Binding ElapsedTimeText}" FontSize="12"
+                             Foreground="{DynamicResource SecondaryTextBrush}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding TotalTimeText}" FontSize="12"
+                             HorizontalAlignment="Right" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                </Grid>
+              </StackPanel>
+
+              <!-- Transport Controls -->
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                <Button Grid.Column="0" Classes="iconBtn" Classes.accentOn="{Binding IsShuffle}"
+                        Width="40" Height="40"
+                        Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle (H)">
+                  <PathIcon Data="{StaticResource IconShuffle}" Width="18" Height="18"/>
+                </Button>
+                <Button Grid.Column="1" Classes="iconBtn" Width="44" Height="44" Margin="8,0,0,0"
+                        Command="{Binding PreviousTrackCommand}" ToolTip.Tip="Previous">
+                  <PathIcon Data="{StaticResource IconPrev}" Width="22" Height="22"/>
+                </Button>
+                <Button Grid.Column="2" Width="62" Height="62" CornerRadius="31" HorizontalAlignment="Center"
+                        Background="{DynamicResource AccentBrush}" Foreground="White" BorderThickness="0"
+                        Cursor="Hand" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / Pause (Space)">
+                  <Panel>
+                    <PathIcon Data="{StaticResource IconPlay}" Width="24" Height="24" Margin="3,0,0,0"
+                              Foreground="White" IsVisible="{Binding !IsPlaying}"/>
+                    <PathIcon Data="{StaticResource IconPause}" Width="22" Height="22"
+                              Foreground="White" IsVisible="{Binding IsPlaying}"/>
+                  </Panel>
+                </Button>
+                <Button Grid.Column="3" Classes="iconBtn" Width="44" Height="44" Margin="0,0,8,0"
+                        Command="{Binding NextTrackCommand}" ToolTip.Tip="Next">
+                  <PathIcon Data="{StaticResource IconNext}" Width="22" Height="22"/>
+                </Button>
+                <Button Grid.Column="4" Classes="iconBtn" Width="40" Height="40"
+                        Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat (R)">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <PathIcon Data="{StaticResource IconRepeat}" Width="18" Height="18"/>
+                    <TextBlock Text="{Binding RepeatLabel}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
+
+              <!-- Volume Row -->
+              <Grid ColumnDefinitions="Auto,*,40" Margin="2,4,2,0">
+                <Button Grid.Column="0" Classes="iconBtn" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
+                  <Panel>
+                    <PathIcon Data="{StaticResource IconVolume}" Width="17" Height="17" IsVisible="{Binding !IsMuted}"/>
+                    <PathIcon Data="{StaticResource IconMute}" Width="17" Height="17" IsVisible="{Binding IsMuted}"/>
+                  </Panel>
+                </Button>
+                <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="100"
+                        Value="{Binding VolumePercent, Mode=TwoWay}"/>
+                <TextBlock Grid.Column="2" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{DynamicResource SecondaryTextBrush}">
+                  <Run Text="{Binding VolumePercent, StringFormat={}{0:0}}"/>
+                  <Run Text="%"/>
+                </TextBlock>
+              </Grid>
             </StackPanel>
-            <TextBlock Grid.Column="2" Text="{Binding TotalTimeText}" FontSize="12"
-                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+
+            <!-- Right Column: Progressive Synced Lyrics -->
+            <Grid Grid.Column="1" VerticalAlignment="Stretch">
+              <ScrollViewer IsVisible="{Binding HasLyrics}" VerticalScrollBarVisibility="Auto" Padding="0,24">
+                <ItemsControl ItemsSource="{Binding LyricLines}" HorizontalAlignment="Stretch" Margin="0,12,16,40">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="srv:LyricLine">
+                      <Button Background="Transparent" Padding="8,10" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Left" Cursor="Hand"
+                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                              CommandParameter="{Binding}">
+                        <TextBlock Text="{Binding Text}" TextAlignment="Left" TextWrapping="Wrap"
+                                   Classes="lyricLine"
+                                   Classes.activeLyric="{Binding IsActive}"/>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <StackPanel IsVisible="{Binding !HasLyrics}" Spacing="14"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="{Binding LyricsStatusText}" FontSize="17" TextAlignment="Center"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <Button Classes="glassPill" Padding="14,7" Content="Найти текст в LRCLIB"
+                        HorizontalAlignment="Center" Command="{Binding FetchLyricsOnlineCommand}"/>
+              </StackPanel>
+            </Grid>
           </Grid>
         </Grid>
-      </Border>
+      </Panel>
     </Border>
 
     <!-- TAG EDITOR MODAL OVERLAY -->
