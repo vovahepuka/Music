@@ -4,6 +4,8 @@
 
 **Кроссплатформенный музыкальный плеер для Windows и Android на C# / .NET 10 + Avalonia**
 
+Автор: **Саушкин Владимир, 241 - 327**
+
 [![Version](https://img.shields.io/badge/version-1.4.0-1877F2?style=flat-square)](https://github.com/vovahepuka/Music/releases)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-11.3-8B5CF6?style=flat-square)](https://avaloniaui.net/)
