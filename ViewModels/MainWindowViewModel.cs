@@ -1004,9 +1004,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void CreatePlaylist()
     {
-        string name = string.IsNullOrWhiteSpace(NewPlaylistName)
-            ? $"{(IsRussian ? "Плейлист" : "Playlist")} {Playlists.Count + 1}"
-            : NewPlaylistName.Trim();
+        string name;
+        if (string.IsNullOrWhiteSpace(NewPlaylistName))
+        {
+            string prefix = IsRussian ? "Плейлист" : "Playlist";
+            int n = 1;
+            while (Playlists.Any(p => string.Equals(p.Name, $"{prefix} {n}", StringComparison.OrdinalIgnoreCase)))
+                n++;
+            name = $"{prefix} {n}";
+        }
+        else
+        {
+            name = NewPlaylistName.Trim();
+        }
 
         var pl = new PlaylistModel { Name = name };
         Playlists.Add(pl);
@@ -1015,7 +1025,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshPlaylistSidebar();
         SelectedPlaylist = pl;
         NewPlaylistName = string.Empty;
-        _persistence.ScheduleSavePlaylists(Playlists);
+        _persistence.SavePlaylists(Playlists);
         ShowToast(IsRussian ? $"Плейлист «{name}» создан" : $"Created playlist \"{name}\"");
     }
 
@@ -1249,7 +1259,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshPlaylistSidebar();
         RefreshSelectedPlaylistTracks();
         RefreshLufsChart();
-        _persistence.ScheduleSavePlaylists(Playlists);
+        _persistence.SavePlaylists(Playlists);
+        if (!string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChannelId))
+            _ = TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists);
     }
 
     [RelayCommand]
@@ -1269,7 +1281,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshPlaylistSidebar();
         RefreshSelectedPlaylistTracks();
         RefreshLufsChart();
-        _persistence.ScheduleSavePlaylists(Playlists);
+        _persistence.SavePlaylists(Playlists);
+        if (added > 0 && !string.IsNullOrWhiteSpace(TelegramBotToken) && !string.IsNullOrWhiteSpace(TelegramChannelId))
+            _ = TelegramSyncService.UploadCatalogAndPinAsync(TelegramBotToken, TelegramChannelId, Playlists);
         if (added > 0)
             ShowToast(IsRussian ? $"Добавлено треков: {added}" : $"Added {added} tracks");
     }
@@ -2162,8 +2176,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             else
             {
-                if (resolvedPaths.Count > 0)
-                    existing.TrackPaths = resolvedPaths;
+                // Merge remote tracks without wiping locally added tracks or local order
+                var existingSet = existing.TrackPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var rp in resolvedPaths)
+                {
+                    if (existingSet.Add(rp))
+                        existing.TrackPaths.Add(rp);
+                }
                 if (syncedCover is not null)
                     existing.CustomCoverPath = syncedCover;
             }
