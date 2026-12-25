@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.vovahepuka.music</ApplicationId>
-    <ApplicationDisplayVersion>1.2.3</ApplicationDisplayVersion>
-    <ApplicationVersion>10</ApplicationVersion>
+    <ApplicationDisplayVersion>1.3.0</ApplicationDisplayVersion>
+    <ApplicationVersion>11</ApplicationVersion>
     <ApplicationTitle>Music</ApplicationTitle>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidLinkMode>None</AndroidLinkMode>
@@ -38,6 +38,7 @@
     <Compile Include="..\Models\PlaylistModel.cs" Link="Shared\Models\PlaylistModel.cs" />
     <Compile Include="..\Models\TrackItem.cs" Link="Shared\Models\TrackItem.cs" />
     <Compile Include="..\Services\AppPaths.cs" Link="Shared\Services\AppPaths.cs" />
+    <Compile Include="..\Services\LyricsService.cs" Link="Shared\Services\LyricsService.cs" />
     <Compile Include="..\Services\TelegramSyncService.cs" Link="Shared\Services\TelegramSyncService.cs" />
   </ItemGroup>
 </Project>

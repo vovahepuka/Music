@@ -152,10 +152,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _microCrossfadeEnabled = true;
     [ObservableProperty] private string _activeEqPreset = "Flat";
     [ObservableProperty] private string _activeRoomProfile = "Flat Room";
+    [ObservableProperty] private string _activeHeadphoneProfile = "None";
+    [ObservableProperty] private double _crossfadeDurationSeconds = 0.25;
     [ObservableProperty] private VisualizerMode _visualizerMode = VisualizerMode.SpectrumBars;
     [ObservableProperty] private bool _showLyricsPanel;
+    [ObservableProperty] private bool _showFullscreenLyrics;
     [ObservableProperty] private bool _hasLyrics;
     [ObservableProperty] private string _lyricsStatusText = "Нет .lrc файла рядом с треком";
+
+    // Sleep Timer
+    private Timer? _sleepTimer;
+    private DateTime? _sleepTimerEndsUtc;
+    [ObservableProperty] private string _sleepTimerStatusText = "Выкл";
+    [ObservableProperty] private bool _isSleepTimerActive;
+
+    // Tag Editor Modal
+    [ObservableProperty] private bool _isTagEditorOpen;
+    [ObservableProperty] private string _editTagTitle = string.Empty;
+    [ObservableProperty] private string _editTagArtist = string.Empty;
+    [ObservableProperty] private string _editTagAlbum = string.Empty;
+    private TrackItem? _editingTagTrack;
+
+    public IReadOnlyList<EqPreset> HeadphoneProfiles => EqPreset.HeadphoneProfiles;
 
     // Appearance & Language
     [ObservableProperty] private bool _isDarkTheme;
@@ -253,8 +271,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _silenceThresholdDb = Settings.SilenceThresholdDb;
         _autoLufsEnabled = Settings.AutoLufsEnabled;
         _microCrossfadeEnabled = Settings.MicroCrossfadeEnabled;
+        _crossfadeDurationSeconds = Math.Clamp(Settings.CrossfadeDurationSeconds, 0.05, 12.0);
         _activeEqPreset = Settings.ActiveEqPreset;
         _activeRoomProfile = string.IsNullOrWhiteSpace(Settings.ActiveRoomProfile) ? "Flat Room" : Settings.ActiveRoomProfile;
+        _activeHeadphoneProfile = string.IsNullOrWhiteSpace(Settings.ActiveHeadphoneProfile) ? "None" : Settings.ActiveHeadphoneProfile;
         _visualizerMode = Settings.VisualizerMode;
         _sortField = Settings.SortField;
         _sortDescending = Settings.SortDescending;
@@ -1380,6 +1400,154 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ToggleLyricsPanel() => ShowLyricsPanel = !ShowLyricsPanel;
 
     [RelayCommand]
+    private void ToggleFullscreenLyrics() => ShowFullscreenLyrics = !ShowFullscreenLyrics;
+
+    [RelayCommand]
+    private async Task FetchLyricsOnlineAsync()
+    {
+        if (CurrentTrack is null) return;
+        LyricsStatusText = IsRussian ? "Поиск текста в LRCLIB..." : "Searching LRCLIB...";
+        var (lines, source) = await LyricsService.FetchFromLrclibAsync(
+            CurrentTrack.Artist, CurrentTrack.Title, CurrentTrack.DurationSeconds, CurrentTrack.FilePath);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            LyricLines.Clear();
+            foreach (var l in lines)
+                LyricLines.Add(l);
+            HasLyrics = LyricLines.Count > 0;
+            LyricsStatusText = HasLyrics ? source : (IsRussian ? "Текст не найден" : "Lyrics not found");
+            UpdateActiveLyricLine(PositionSeconds);
+        });
+    }
+
+    partial void OnCrossfadeDurationSecondsChanged(double value)
+    {
+        Settings.CrossfadeDurationSeconds = Math.Clamp(value, 0.05, 12.0);
+        _persistence.ScheduleSaveSettings(Settings);
+        _player.UpdateSettings(Settings);
+    }
+
+    [RelayCommand]
+    private void ApplyHeadphoneProfile(string profileKey)
+    {
+        var profile = EqPreset.HeadphoneProfiles.FirstOrDefault(p => p.Key == profileKey);
+        if (profile is null) return;
+        ActiveHeadphoneProfile = profile.Key;
+        Settings.ActiveHeadphoneProfile = profile.Key;
+
+        var basePreset = EqPreset.BuiltInPresets.FirstOrDefault(p => p.Key == ActiveEqPreset) ?? EqPreset.BuiltInPresets[0];
+        var roomPreset = EqPreset.RoomProfiles.FirstOrDefault(p => p.Key == ActiveRoomProfile) ?? EqPreset.RoomProfiles[0];
+
+        _suppressEqPresetSwitch = true;
+        for (int i = 0; i < 10; i++)
+            EqBands[i].GainDb = Math.Clamp(basePreset.Gains[i] + roomPreset.Gains[i] + profile.Gains[i], -12f, 12f);
+        _suppressEqPresetSwitch = false;
+
+        SaveEqSettings();
+        ShowToast(IsRussian ? $"AutoEQ: {profile.Key}" : $"AutoEQ: {profile.Key}");
+    }
+
+    [RelayCommand]
+    private void SetSleepTimer(string minutesStr)
+    {
+        _sleepTimer?.Dispose();
+        _sleepTimer = null;
+
+        if (!int.TryParse(minutesStr, out int minutes) || minutes <= 0)
+        {
+            _sleepTimerEndsUtc = null;
+            IsSleepTimerActive = false;
+            SleepTimerStatusText = IsRussian ? "Выкл" : "Off";
+            ShowToast(IsRussian ? "Таймер сна выключен" : "Sleep timer off");
+            return;
+        }
+
+        _sleepTimerEndsUtc = DateTime.UtcNow.AddMinutes(minutes);
+        IsSleepTimerActive = true;
+        SleepTimerStatusText = $"{minutes}:00";
+        ShowToast(IsRussian ? $"Таймер сна: {minutes} мин" : $"Sleep timer: {minutes} min");
+
+        _sleepTimer = new Timer(_ =>
+        {
+            var remaining = _sleepTimerEndsUtc.HasValue ? _sleepTimerEndsUtc.Value - DateTime.UtcNow : TimeSpan.Zero;
+            if (remaining <= TimeSpan.Zero)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _sleepTimer?.Dispose();
+                    _sleepTimer = null;
+                    _sleepTimerEndsUtc = null;
+                    IsSleepTimerActive = false;
+                    SleepTimerStatusText = IsRussian ? "Выкл" : "Off";
+                    if (IsPlaying) _player.Pause();
+                    ShowToast(IsRussian ? "Таймер сна: воспроизведение на паузе" : "Sleep timer: paused");
+                });
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() =>
+                    SleepTimerStatusText = $"{(int)remaining.TotalMinutes:00}:{remaining.Seconds:00}");
+            }
+        }, null, 1000, 1000);
+    }
+
+    [RelayCommand]
+    private void OpenTagEditor(TrackItem? track)
+    {
+        track ??= CurrentTrack;
+        if (track is null) return;
+        _editingTagTrack = track;
+        EditTagTitle = track.Title;
+        EditTagArtist = track.Artist;
+        EditTagAlbum = track.Album;
+        IsTagEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseTagEditor()
+    {
+        IsTagEditorOpen = false;
+        _editingTagTrack = null;
+    }
+
+    [RelayCommand]
+    private void SaveTagEditor()
+    {
+        if (_editingTagTrack is null) return;
+        var track = _editingTagTrack;
+        string newTitle = EditTagTitle.Trim();
+        string newArtist = EditTagArtist.Trim();
+        string newAlbum = EditTagAlbum.Trim();
+
+        if (!string.IsNullOrEmpty(newTitle)) track.Title = newTitle;
+        if (!string.IsNullOrEmpty(newArtist)) track.Artist = newArtist;
+        if (!string.IsNullOrEmpty(newAlbum)) track.Album = newAlbum;
+
+        try
+        {
+            if (File.Exists(track.FilePath))
+            {
+                using var file = TagLib.File.Create(track.FilePath);
+                file.Tag.Title = track.Title;
+                file.Tag.Performers = [track.Artist];
+                file.Tag.Album = track.Album;
+                file.Save();
+            }
+            ShowToast(IsRussian ? "Теги сохранены в файл" : "Tags saved to file");
+        }
+        catch
+        {
+            ShowToast(IsRussian ? "Теги обновлены в библиотеке (файл занят)" : "Updated in library (file busy)");
+        }
+
+        IsTagEditorOpen = false;
+        _editingTagTrack = null;
+        RebuildViews();
+        OnPropertyChanged(nameof(CurrentTrack));
+        _persistence.ScheduleSaveLibrary(AllTracks);
+    }
+
+    [RelayCommand]
     private void SeekToLyric(LyricLine? line)
     {
         if (line is null) return;
@@ -1412,7 +1580,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string? lrc = LyricsService.FindSidecarLrcPath(track.FilePath);
         if (lrc is null)
         {
-            LyricsStatusText = IsRussian ? "Нет .lrc файла рядом с треком" : "No .lrc file next to track";
+            LyricsStatusText = IsRussian ? "Поиск текста в LRCLIB..." : "Searching LRCLIB...";
+            _ = FetchLyricsOnlineAsync();
             return;
         }
 

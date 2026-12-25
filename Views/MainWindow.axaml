@@ -977,6 +977,35 @@
                                   Command="{Binding ApplyRoomProfileCommand}" CommandParameter="Nearfield"/>
                         </WrapPanel>
                       </StackPanel>
+
+                      <!-- AutoEQ Headphone Profiles -->
+                      <StackPanel Spacing="6" Margin="0,6,0,0">
+                        <TextBlock Text="AutoEQ профили наушников" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <WrapPanel Orientation="Horizontal">
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Без профиля"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=None}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="None"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="AirPods Pro 2"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='AirPods Pro 2'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="AirPods Pro 2"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Sony XM5"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Sony WH-1000XM5'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="Sony WH-1000XM5"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Sony XM4"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Sony WH-1000XM4'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="Sony WH-1000XM4"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="HD 600"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Sennheiser HD 600'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="Sennheiser HD 600"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Buds2 Pro"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Galaxy Buds2 Pro'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="Galaxy Buds2 Pro"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,4" FontSize="11" Content="Marshall IV"
+                                  Classes.active="{Binding ActiveHeadphoneProfile, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter='Marshall Major IV'}"
+                                  Command="{Binding ApplyHeadphoneProfileCommand}" CommandParameter="Marshall Major IV"/>
+                        </WrapPanel>
+                      </StackPanel>
                     </StackPanel>
                   </Border>
 
@@ -998,6 +1027,36 @@
                         <TextBlock Grid.Column="0" Text="{Binding Loc[MicroCrossfadeDesc]}" VerticalAlignment="Center"
                                    Foreground="{DynamicResource PrimaryTextBrush}"/>
                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding MicroCrossfadeEnabled, Mode=TwoWay}" OnContent="" OffContent=""/>
+                      </Grid>
+                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,0">
+                        <TextBlock Grid.Column="0" Text="Длительность кроссфейда" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <Slider Grid.Column="1" Margin="12,0" Minimum="0.1" Maximum="12"
+                                Value="{Binding CrossfadeDurationSeconds, Mode=TwoWay}"/>
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Width="52" TextAlignment="Right" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}">
+                          <Run Text="{Binding CrossfadeDurationSeconds, StringFormat={}{0:0.0}}"/>
+                          <Run Text=" с"/>
+                        </TextBlock>
+                      </Grid>
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,2,0,0">
+                        <TextBlock Grid.Column="0" Text="Таймер сна:" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <WrapPanel Grid.Column="1" Orientation="Horizontal">
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,0" FontSize="11" Content="Выкл"
+                                  Command="{Binding SetSleepTimerCommand}" CommandParameter="0"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,0" FontSize="11" Content="15 мин"
+                                  Command="{Binding SetSleepTimerCommand}" CommandParameter="15"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,6,0" FontSize="11" Content="30 мин"
+                                  Command="{Binding SetSleepTimerCommand}" CommandParameter="30"/>
+                          <Button Classes="glassPill" Padding="9,4" Margin="0,0,8,0" FontSize="11" Content="60 мин"
+                                  Command="{Binding SetSleepTimerCommand}" CommandParameter="60"/>
+                          <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="8,3"
+                                  IsVisible="{Binding IsSleepTimerActive}">
+                            <TextBlock Text="{Binding SleepTimerStatusText}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                          </Border>
+                        </WrapPanel>
                       </Grid>
                       <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,4,0,0">
                         <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceThreshold]}" VerticalAlignment="Center"
@@ -1469,12 +1528,130 @@
                     <Run Text="%"/>
                   </TextBlock>
                 </Grid>
+
+                <!-- Quick Actions: Karaoke Lyrics & Tag Editor -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
+                  <Button Grid.Column="0" Classes="glassPill" Padding="8,5" FontSize="11"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                          Content="Караоке" Command="{Binding ToggleFullscreenLyricsCommand}"/>
+                  <Button Grid.Column="1" Classes="glassPill" Padding="8,5" FontSize="11"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                          Content="Теги" Command="{Binding OpenTagEditorCommand}" CommandParameter="{x:Null}"/>
+                </Grid>
               </StackPanel>
             </Border>
 
           </Grid>
         </Border>
       </Grid>
+    </Border>
+
+    <!-- FULLSCREEN KARAOKE LYRICS OVERLAY -->
+    <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding ShowFullscreenLyrics}">
+      <Border Classes="glassCard" Margin="60,44" Padding="28">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="18">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="14" ClipToBounds="True"
+                    Background="{DynamicResource CardSoftBrush}">
+              <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
+                     Stretch="UniformToFill"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding CurrentTrack.Title}" FontSize="22" FontWeight="Bold"
+                         Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{Binding CurrentTrack.Artist}" FontSize="14"
+                         Foreground="{DynamicResource SecondaryTextBrush}"/>
+            </StackPanel>
+            <Button Grid.Column="2" Classes="glassPill" Content="Найти в LRCLIB"
+                    Command="{Binding FetchLyricsOnlineCommand}"/>
+            <Button Grid.Column="3" Classes="iconBtn" Command="{Binding ToggleFullscreenLyricsCommand}">
+              <PathIcon Data="{StaticResource IconClose}" Width="16" Height="16"/>
+            </Button>
+          </Grid>
+
+          <Grid Grid.Row="1">
+            <ScrollViewer IsVisible="{Binding HasLyrics}" VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding LyricLines}" HorizontalAlignment="Center" Margin="0,20">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="srv:LyricLine">
+                    <Button Background="Transparent" Padding="12,8" HorizontalAlignment="Center"
+                            Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                            CommandParameter="{Binding}">
+                      <TextBlock Text="{Binding Text}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="760"
+                                 FontSize="22" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}"
+                                 Classes.activeLyric="{Binding IsActive}"/>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Text="{Binding LyricsStatusText}" IsVisible="{Binding !HasLyrics}"
+                       FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+
+          <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+            <TextBlock Grid.Column="0" Text="{Binding ElapsedTimeText}" FontSize="12"
+                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+              <Button Classes="iconBtn" Command="{Binding PreviousTrackCommand}">
+                <PathIcon Data="{StaticResource IconPrev}" Width="18" Height="18"/>
+              </Button>
+              <Button Classes="playBtn" Width="46" Height="46" CornerRadius="23" Command="{Binding TogglePlayPauseCommand}">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconPlay}" Width="20" Height="20" IsVisible="{Binding !IsPlaying}" Margin="2,0,0,0"/>
+                  <PathIcon Data="{StaticResource IconPause}" Width="18" Height="18" IsVisible="{Binding IsPlaying}"/>
+                </Panel>
+              </Button>
+              <Button Classes="iconBtn" Command="{Binding NextTrackCommand}">
+                <PathIcon Data="{StaticResource IconNext}" Width="18" Height="18"/>
+              </Button>
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding TotalTimeText}" FontSize="12"
+                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+          </Grid>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- TAG EDITOR MODAL OVERLAY -->
+    <Border Background="{DynamicResource OverlayBackdropBrush}" IsVisible="{Binding IsTagEditorOpen}">
+      <Border Classes="glassCard" Width="460" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Редактор тегов трека" FontSize="17" FontWeight="Bold"
+                       Foreground="{DynamicResource PrimaryTextBrush}"/>
+            <Button Grid.Column="1" Classes="iconBtn" Command="{Binding CloseTagEditorCommand}">
+              <PathIcon Data="{StaticResource IconClose}" Width="15" Height="15"/>
+            </Button>
+          </Grid>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Название" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <TextBox Text="{Binding EditTagTitle, Mode=TwoWay}"
+                     Background="{DynamicResource CardSoftBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                     BorderBrush="{DynamicResource CardBorderBrush}" CornerRadius="10"/>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Исполнитель" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <TextBox Text="{Binding EditTagArtist, Mode=TwoWay}"
+                     Background="{DynamicResource CardSoftBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                     BorderBrush="{DynamicResource CardBorderBrush}" CornerRadius="10"/>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Альбом" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <TextBox Text="{Binding EditTagAlbum, Mode=TwoWay}"
+                     Background="{DynamicResource CardSoftBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                     BorderBrush="{DynamicResource CardBorderBrush}" CornerRadius="10"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,6,0,0">
+            <Button Grid.Column="0" Classes="glassPill" Content="Отмена" HorizontalAlignment="Stretch"
+                    Command="{Binding CloseTagEditorCommand}"/>
+            <Button Grid.Column="1" Classes="primaryAction" Content="Сохранить в файл" HorizontalAlignment="Stretch"
+                    Command="{Binding SaveTagEditorCommand}"/>
+          </Grid>
+        </StackPanel>
+      </Border>
     </Border>
 
     <!-- IN-APP PLAYLIST TRACK PICKER MODAL OVERLAY -->

@@ -37,4 +37,16 @@ public sealed class EqPreset
         new EqPreset { Key = "Warm Hall", Gains = [1.5f, 1.0f, 0.5f, 0f, -0.5f, 0f, 0.5f, 1.0f, -1.0f, -2.0f] },
         new EqPreset { Key = "Nearfield", Gains = [1.0f, 0.5f, -1.0f, -1.5f, 0f, 1.0f, 1.5f, 1.0f, 0.5f, 0f] }
     ];
+
+    // Popular AutoEQ-inspired target correction curves (gentle +/- dB adjustments)
+    public static IReadOnlyList<EqPreset> HeadphoneProfiles { get; } =
+    [
+        new EqPreset { Key = "None", Gains = [0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f] },
+        new EqPreset { Key = "AirPods Pro 2", Gains = [1.0f, 0.5f, -0.5f, -1.0f, 0.5f, 1.0f, 0.5f, 1.0f, 1.5f, 1.0f] },
+        new EqPreset { Key = "Sony WH-1000XM5", Gains = [-1.5f, -2.0f, -1.5f, -0.5f, 1.0f, 1.5f, 1.5f, 1.0f, 0.5f, 0.5f] },
+        new EqPreset { Key = "Sony WH-1000XM4", Gains = [-2.5f, -3.0f, -2.5f, -1.0f, 1.0f, 1.5f, 2.0f, 1.5f, 1.0f, 0.5f] },
+        new EqPreset { Key = "Sennheiser HD 600", Gains = [3.5f, 2.5f, 1.0f, 0f, -0.5f, 0f, 0.5f, 0.5f, 1.0f, 1.5f] },
+        new EqPreset { Key = "Galaxy Buds2 Pro", Gains = [0.5f, 0f, -0.5f, -0.5f, 0f, 0.5f, 0f, -1.0f, -1.5f, 0.5f] },
+        new EqPreset { Key = "Marshall Major IV", Gains = [-2.0f, -2.5f, -1.5f, 0.5f, 1.5f, 1.5f, 1.0f, 0.5f, 0f, 1.0f] }
+    ];
 }

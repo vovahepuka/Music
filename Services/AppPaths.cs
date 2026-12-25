@@ -13,6 +13,7 @@ public static class AppPaths
     public static string CoversDir { get; } = Path.Combine(DataRoot, "Covers");
     public static string SampleMusicDir { get; } = Path.Combine(DataRoot, "SampleMusic");
     public static string TelegramCacheDir { get; } = Path.Combine(DataRoot, "TelegramCache");
+    public static string LyricsCacheDir { get; } = Path.Combine(DataRoot, "LyricsCache");
     public static string TelegramSessionFile { get; } = Path.Combine(DataRoot, "telegram.session");
     public static string TelegramCatalogFile { get; } = Path.Combine(DataRoot, "telegram_catalog.json");
     public static string SettingsFile { get; } = Path.Combine(DataRoot, "settings.json");
@@ -26,5 +27,6 @@ public static class AppPaths
         Directory.CreateDirectory(CoversDir);
         Directory.CreateDirectory(SampleMusicDir);
         Directory.CreateDirectory(TelegramCacheDir);
+        Directory.CreateDirectory(LyricsCacheDir);
     }
 }

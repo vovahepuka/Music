@@ -28,6 +28,7 @@ public sealed class AudioPlayerService : IDisposable
     private volatile bool _silenceTrimmingEnabled = true;
     private volatile bool _autoLufsEnabled = true;
     private volatile bool _microCrossfadeEnabled = true;
+    private double _crossfadeDurationSeconds = 0.25;
     private double _targetLufs = -14.0;
     private readonly float[] _eqGains = new float[10];
     private volatile bool _crossfadeTriggeredForCurrent;
@@ -173,6 +174,7 @@ public sealed class AudioPlayerService : IDisposable
         _silenceTrimmingEnabled = settings.SilenceTrimmingEnabled;
         _autoLufsEnabled = settings.AutoLufsEnabled;
         _microCrossfadeEnabled = settings.MicroCrossfadeEnabled;
+        _crossfadeDurationSeconds = Math.Clamp(settings.CrossfadeDurationSeconds, 0.05, 12.0);
         _targetLufs = settings.TargetLufs;
         lock (_eqGains)
             Array.Copy(settings.EqGains, _eqGains, Math.Min(settings.EqGains.Length, 10));
@@ -288,9 +290,10 @@ public sealed class AudioPlayerService : IDisposable
 
             if (fromCrossfade && _activeDeck is not null)
             {
+                double fadeSec = _microCrossfadeEnabled ? Math.Clamp(_crossfadeDurationSeconds, 0.1, 12.0) : 0.05;
                 _outgoingDeck = _activeDeck;
-                _outgoingDeck.Dsp.StartFadeOut(0.25);
-                _outgoingDeck.RetireAtUtc = DateTime.UtcNow.AddMilliseconds(280);
+                _outgoingDeck.Dsp.StartFadeOut(fadeSec);
+                _outgoingDeck.RetireAtUtc = DateTime.UtcNow.AddMilliseconds(fadeSec * 1000.0 + 40.0);
             }
             else if (_activeDeck is not null)
             {
@@ -507,7 +510,7 @@ public sealed class AudioPlayerService : IDisposable
             ? Math.Min(track.TrimEndSeconds, dur)
             : dur;
 
-        double leadOutWindow = _microCrossfadeEnabled ? 0.25 : 0.05;
+        double leadOutWindow = _microCrossfadeEnabled ? Math.Clamp(_crossfadeDurationSeconds, 0.1, 12.0) : 0.05;
         if (pos >= effectiveEnd - leadOutWindow)
         {
             _crossfadeTriggeredForCurrent = true;

@@ -23,7 +23,10 @@ public sealed record TelegramCatalogTrack(
     string FileId,
     long FileSize,
     string? CoverFileId = null,
-    string? CoverFileName = null);
+    string? CoverFileName = null,
+    double IntegratedLufs = -14.0,
+    double TrimStartSeconds = 0.0,
+    double TrimEndSeconds = 0.0);
 
 public sealed record TelegramLibraryCatalog(
     DateTime UpdatedUtc,
@@ -45,7 +48,8 @@ public sealed record TelegramSyncResult(
     TelegramPlaylistBundle? SyncedPlaylists,
     long NewLastUpdateId,
     int NewlyDiscoveredCatalogTracks = 0,
-    Dictionary<string, string>? TrackCoversByFileName = null);
+    Dictionary<string, string>? TrackCoversByFileName = null,
+    List<TelegramCatalogTrack>? CatalogTracks = null);
 
 public sealed class TelegramSyncService
 {
@@ -369,7 +373,7 @@ public sealed class TelegramSyncService
                 ? $"Синхронизация завершена: {string.Join(", ", parts)}."
                 : "Новых треков и плейлистов нет.";
 
-            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId, catalogDiscoveredCount, trackCovers);
+            return new TelegramSyncResult(true, msg, downloaded, skippedLarge, latestPlaylists, newLastUpdateId, catalogDiscoveredCount, trackCovers, catalogByName.Values.ToList());
         }
         catch (Exception ex)
         {
@@ -582,7 +586,10 @@ public sealed class TelegramSyncService
                         }
                     }
 
-                    catalogTrack = new TelegramCatalogTrack(info.Name, track.Title, track.Artist, fileId, info.Length, coverFileId, coverFileName);
+                    catalogTrack = new TelegramCatalogTrack(
+                        info.Name, track.Title, track.Artist, fileId, info.Length,
+                        coverFileId, coverFileName,
+                        track.IntegratedLufs, track.TrimStartSeconds, track.TrimEndSeconds);
                     UpsertLocalCatalogTrack(catalogTrack);
                 }
             }

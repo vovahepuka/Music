@@ -17,6 +17,9 @@ public sealed class AppSettings
     public bool AutoLufsEnabled { get; set; } = true;
     public double TargetLufs { get; set; } = -14.0;
     public bool MicroCrossfadeEnabled { get; set; } = true;
+    public double CrossfadeDurationSeconds { get; set; } = 0.25;
+    public double PlaybackSpeed { get; set; } = 1.0;
+    public string ActiveHeadphoneProfile { get; set; } = "None";
     public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumBars;
     public LibrarySortField SortField { get; set; } = LibrarySortField.DateAdded;
     public bool SortDescending { get; set; } = true;

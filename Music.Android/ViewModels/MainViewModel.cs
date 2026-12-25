@@ -74,6 +74,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ? string.Empty
         : $"{SelectedPlaylistTracks.Count} треков";
 
+    // Audio DSP & Extra Controls (LUFS, Silence Trim, Speed, Sleep Timer, Lyrics)
+    [ObservableProperty] private bool _autoLufsEnabled = true;
+    [ObservableProperty] private bool _silenceTrimmingEnabled = true;
+    [ObservableProperty] private double _playbackSpeed = 1.0;
+    [ObservableProperty] private bool _showLyrics;
+    [ObservableProperty] private string _lyricsStatusText = "Нажми «Текст», чтобы загрузить из LRCLIB";
+    [ObservableProperty] private string _sleepTimerText = "Сон: выкл";
+    public ObservableCollection<LyricLine> LyricLines { get; } = [];
+    private DateTime? _sleepEndsUtc;
+    private int _sleepMinutesIndex;
+    private static readonly int[] SleepPresets = [0, 15, 30, 60];
+    private static readonly double[] SpeedPresets = [0.75, 1.0, 1.25, 1.5, 2.0];
+    private int _speedIndex = 1;
+    public string SpeedText => $"{PlaybackSpeed:0.##}×";
+    public string CurrentLufsBadge => CurrentTrack is null ? "-14.0 LUFS" : $"{CurrentTrack.IntegratedLufs:0.0} LUFS";
+
     // Telegram sync state
     [ObservableProperty] private string _telegramBotToken = string.Empty;
     [ObservableProperty] private string _telegramChannelId = string.Empty;
@@ -98,10 +114,48 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += (_, _) =>
         {
+            if (_sleepEndsUtc.HasValue)
+            {
+                var rem = _sleepEndsUtc.Value - DateTime.UtcNow;
+                if (rem <= TimeSpan.Zero)
+                {
+                    _sleepEndsUtc = null;
+                    _sleepMinutesIndex = 0;
+                    SleepTimerText = "Сон: выкл";
+                    _player.Pause();
+                    IsPlaying = false;
+                }
+                else
+                {
+                    SleepTimerText = $"Сон: {(int)rem.TotalMinutes:00}:{rem.Seconds:00}";
+                }
+            }
+
             if (CurrentTrack is null || IsSeeking) return;
             IsPlaying = _player.IsPlaying;
             PositionSeconds = _player.CurrentSeconds;
             DurationSeconds = Math.Max(0.1, _player.DurationSeconds);
+
+            // Auto-skip trailing silence if SilenceTrimmingEnabled and PC sent TrimEndSeconds
+            if (SilenceTrimmingEnabled && IsPlaying && CurrentTrack.TrimEndSeconds > 5.0
+                && PositionSeconds >= Math.Min(CurrentTrack.TrimEndSeconds, DurationSeconds) - 0.15)
+            {
+                AdvanceTrack(autoEnd: true);
+                return;
+            }
+
+            // Update active lyric line
+            if (ShowLyrics && LyricLines.Count > 0)
+            {
+                int activeIdx = -1;
+                for (int i = 0; i < LyricLines.Count; i++)
+                {
+                    if (LyricLines[i].TimeSeconds <= PositionSeconds + 0.15) activeIdx = i;
+                    else break;
+                }
+                for (int i = 0; i < LyricLines.Count; i++)
+                    LyricLines[i].IsActive = i == activeIdx;
+            }
         };
         _timer.Start();
     }
@@ -133,7 +187,91 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CurrentTitle));
         OnPropertyChanged(nameof(CurrentArtist));
         OnPropertyChanged(nameof(IsCurrentFavorite));
+        OnPropertyChanged(nameof(CurrentLufsBadge));
         LoadCoverBitmap(value?.CoverPath);
+        if (ShowLyrics && value is not null)
+            _ = FetchLyricsAsync();
+    }
+
+    partial void OnAutoLufsEnabledChanged(bool value)
+    {
+        _settings.AutoLufsEnabled = value;
+        SaveSettings();
+        _player.SetLufsGain(ComputeLufsGain(CurrentTrack));
+    }
+
+    partial void OnSilenceTrimmingEnabledChanged(bool value)
+    {
+        _settings.SilenceTrimmingEnabled = value;
+        SaveSettings();
+    }
+
+    partial void OnPlaybackSpeedChanged(double value)
+    {
+        OnPropertyChanged(nameof(SpeedText));
+        _player.SetSpeed((float)value);
+    }
+
+    private float ComputeLufsGain(TrackItem? track)
+    {
+        if (!AutoLufsEnabled || track is null) return 1.0f;
+        double diffDb = Math.Clamp(-14.0 - track.IntegratedLufs, -12.0, 9.0);
+        return (float)Math.Pow(10.0, diffDb / 20.0);
+    }
+
+    [RelayCommand]
+    private void CycleSpeed()
+    {
+        _speedIndex = (_speedIndex + 1) % SpeedPresets.Length;
+        PlaybackSpeed = SpeedPresets[_speedIndex];
+    }
+
+    [RelayCommand]
+    private void CycleSleepTimer()
+    {
+        _sleepMinutesIndex = (_sleepMinutesIndex + 1) % SleepPresets.Length;
+        int min = SleepPresets[_sleepMinutesIndex];
+        if (min <= 0)
+        {
+            _sleepEndsUtc = null;
+            SleepTimerText = "Сон: выкл";
+        }
+        else
+        {
+            _sleepEndsUtc = DateTime.UtcNow.AddMinutes(min);
+            SleepTimerText = $"Сон: {min}:00";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleLyricsAsync()
+    {
+        ShowLyrics = !ShowLyrics;
+        if (ShowLyrics && CurrentTrack is not null)
+            await FetchLyricsAsync();
+    }
+
+    private async Task FetchLyricsAsync()
+    {
+        if (CurrentTrack is null) return;
+        LyricLines.Clear();
+        LyricsStatusText = "Поиск текста в LRCLIB...";
+        string? local = LyricsService.FindSidecarLrcPath(CurrentTrack.FilePath);
+        if (local is not null)
+        {
+            foreach (var l in LyricsService.ParseLrcFile(local))
+                LyricLines.Add(l);
+            LyricsStatusText = LyricLines.Count > 0 ? "Кэш .lrc" : "Текст не найден";
+            return;
+        }
+        var (lines, source) = await LyricsService.FetchFromLrclibAsync(
+            CurrentTrack.Artist, CurrentTrack.Title, CurrentTrack.DurationSeconds, CurrentTrack.FilePath);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            LyricLines.Clear();
+            foreach (var l in lines) LyricLines.Add(l);
+            LyricsStatusText = source;
+        });
     }
 
     partial void OnCurrentCoverBitmapChanged(Bitmap? value) => OnPropertyChanged(nameof(HasCoverBitmap));
@@ -299,9 +437,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             t.IsCurrent = ReferenceEquals(t, track);
 
         CurrentTrack = track;
-        _player.PlayFile(track.FilePath);
+        double startSec = SilenceTrimmingEnabled && track.TrimStartSeconds > 0.05 ? track.TrimStartSeconds : 0;
+        _player.PlayFile(track.FilePath, startSec, ComputeLufsGain(track));
         DurationSeconds = Math.Max(0.1, _player.DurationSeconds);
-        PositionSeconds = 0;
+        PositionSeconds = startSec;
         IsPlaying = true;
     }
 
@@ -430,6 +569,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s => Dispatcher.UIThread.Post(() => TelegramStatusText = s));
 
             ScanCachedTracks();
+            // Apply PC-computed LUFS & silence trim metadata from library_catalog.json
+            if (res.CatalogTracks is { Count: > 0 })
+            {
+                foreach (var t in _allTracks)
+                {
+                    string fn = Path.GetFileName(t.FilePath);
+                    var cat = res.CatalogTracks.FirstOrDefault(c =>
+                        string.Equals(c.FileName, fn, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(CleanDisplayTitle(c.Title), CleanDisplayTitle(t.Title), StringComparison.OrdinalIgnoreCase));
+                    if (cat is not null)
+                    {
+                        t.IntegratedLufs = cat.IntegratedLufs;
+                        t.TrimStartSeconds = cat.TrimStartSeconds;
+                        t.TrimEndSeconds = cat.TrimEndSeconds;
+                    }
+                }
+                OnPropertyChanged(nameof(CurrentLufsBadge));
+                _player.SetLufsGain(ComputeLufsGain(CurrentTrack));
+            }
             if (res.TrackCoversByFileName is { Count: > 0 })
             {
                 foreach (var t in _allTracks)
