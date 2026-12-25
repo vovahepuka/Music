@@ -171,6 +171,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _sleepTimerStatusText = "Выкл";
     [ObservableProperty] private bool _isSleepTimerActive;
 
+    // GitHub Release Update Checker
+    public string CurrentAppVersion => UpdateCheckService.CurrentVersion;
+    [ObservableProperty] private string _updateStatusText = $"Установлена версия {UpdateCheckService.CurrentVersion}";
+    [ObservableProperty] private bool _isCheckingUpdate;
+    [ObservableProperty] private bool _hasUpdateAvailable;
+    [ObservableProperty] private string _latestReleaseUrl = UpdateCheckService.ReleasesPageUrl;
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdate) return;
+        IsCheckingUpdate = true;
+        UpdateStatusText = IsRussian ? "Проверка обновлений на GitHub..." : "Checking GitHub releases...";
+        try
+        {
+            var res = await UpdateCheckService.CheckLatestAsync();
+            HasUpdateAvailable = res.HasUpdate;
+            LatestReleaseUrl = res.ReleaseUrl;
+            UpdateStatusText = res.Message;
+            ShowToast(res.Message);
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenLatestReleasePage()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = string.IsNullOrWhiteSpace(LatestReleaseUrl) ? UpdateCheckService.ReleasesPageUrl : LatestReleaseUrl,
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
     // Fullscreen Player Tab & Batch Cover Fetch
     [ObservableProperty] private bool _isFullscreenQueueTab;
     public bool IsFullscreenLyricsTab => !IsFullscreenQueueTab;
