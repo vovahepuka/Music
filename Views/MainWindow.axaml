@@ -1564,13 +1564,6 @@
           <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.28" Easing="CubicEaseOut"/>
         </Transitions>
       </Border.Transitions>
-      <Border.Styles>
-        <Style Selector="Border#FullscreenPlayerOverlay.open">
-          <Setter Property="Opacity" Value="1"/>
-          <Setter Property="CornerRadius" Value="0"/>
-          <Setter Property="RenderTransform" Value="scale(1, 1)"/>
-        </Style>
-      </Border.Styles>
       <Panel>
         <!-- Ambient Blurred Cover Art Backdrop -->
         <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"

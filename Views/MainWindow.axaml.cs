@@ -60,12 +60,20 @@ public partial class MainWindow : Window
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (Vm?.ShowFullscreenLyrics == true)
-                    FullscreenPlayerOverlay.Classes.Add("open");
+                {
+                    FullscreenPlayerOverlay.Opacity = 1.0;
+                    FullscreenPlayerOverlay.CornerRadius = new CornerRadius(0);
+                    FullscreenPlayerOverlay.RenderTransform =
+                        Avalonia.Media.Transformation.TransformOperations.Parse("scale(1, 1)");
+                }
             }, Avalonia.Threading.DispatcherPriority.Render);
         }
         else
         {
-            FullscreenPlayerOverlay.Classes.Remove("open");
+            FullscreenPlayerOverlay.Opacity = 0.0;
+            FullscreenPlayerOverlay.CornerRadius = new CornerRadius(28);
+            FullscreenPlayerOverlay.RenderTransform =
+                Avalonia.Media.Transformation.TransformOperations.Parse("scale(0.18, 0.18)");
             var cts = new CancellationTokenSource();
             _fullscreenHideCts = cts;
             _ = HideFullscreenOverlayAfterDelayAsync(cts.Token);
