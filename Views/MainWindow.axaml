@@ -11,7 +11,7 @@
         Title="Music"
         Icon="avares://NordicAirPlayer/Assets/app-icon.ico"
         Width="1320" Height="820"
-        MinWidth="1080" MinHeight="680"
+        MinWidth="960" MinHeight="600"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="-1"
@@ -1318,17 +1318,17 @@
         <!-- ==================== 3. RIGHT AUDIO ANALYSIS & PLAYER PANE ==================== -->
         <Border Grid.Column="2"
                 Background="{DynamicResource RightPaneGlassBrush}"
-                Padding="18,18,18,18">
-          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                Padding="14,12,14,12">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
 
             <!-- Right Pane Header + Redesigned Liquid Glass Window Controls -->
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14"
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto"
                   PointerPressed="OnTitleBarPointerPressed"
                   DoubleTapped="OnTitleBarDoubleTapped">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <PathIcon Data="{StaticResource IconAudioLab}" Width="15" Height="15"
                           Foreground="{DynamicResource SecondaryTextBrush}"/>
-                <TextBlock Text="{Binding Loc[AudioAnalysis]}" FontSize="15.5" FontWeight="SemiBold"
+                <TextBlock Text="{Binding Loc[AudioAnalysis]}" FontSize="15" FontWeight="SemiBold"
                            Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
               </StackPanel>
 
@@ -1352,100 +1352,103 @@
               </Border>
             </Grid>
 
-            <!-- Card 1: Playlist Loudness (LUFS) -->
-            <Border Grid.Row="1" Classes="glassCard" Padding="14,13" Margin="0,0,0,14" IsVisible="{Binding !ShowLyricsPanel}">
+            <!-- Scrollable middle cards so the Mini-Player ALWAYS fits above taskbar on laptops -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Grid.Column="0" Text="{Binding Loc[PlaylistLoudness]}" FontSize="12" FontWeight="SemiBold"
-                             TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
-                             Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
-                  <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="7,2">
-                    <TextBlock Text="{Binding AverageLufsText}" FontSize="10.5" FontWeight="SemiBold"
-                               Foreground="{DynamicResource AccentBrush}"/>
-                  </Border>
-                </Grid>
+                <!-- Card 1: Playlist Loudness (LUFS) -->
+                <Border Classes="glassCard" Padding="12,10" IsVisible="{Binding !ShowLyricsPanel}">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0" Text="{Binding Loc[PlaylistLoudness]}" FontSize="12" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                                 Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                      <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="7,2">
+                        <TextBlock Text="{Binding AverageLufsText}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentBrush}"/>
+                      </Border>
+                    </Grid>
 
-                <c:LufsBarChartControl Height="96"
-                                       Tracks="{Binding LufsChartTracks}"
-                                       CurrentTrack="{Binding CurrentTrack}"
-                                       IsDarkTheme="{Binding IsDarkTheme}"
-                                       TrackClicked="OnLufsChartTrackClicked"/>
+                    <c:LufsBarChartControl Height="74"
+                                           Tracks="{Binding LufsChartTracks}"
+                                           CurrentTrack="{Binding CurrentTrack}"
+                                           IsDarkTheme="{Binding IsDarkTheme}"
+                                           TrackClicked="OnLufsChartTrackClicked"/>
 
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Grid.Column="0" Text="{Binding Loc[AutoLufsShort]}" FontSize="11.5"
-                             Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoLufsEnabled, Mode=TwoWay}"
-                                OnContent="" OffContent="" Padding="0"/>
-                </Grid>
-              </StackPanel>
-            </Border>
-
-            <!-- Card 2: Silence Trimming -->
-            <Border Grid.Row="2" Classes="glassCard" Padding="14,13" Margin="0,0,0,14" IsVisible="{Binding !ShowLyricsPanel}">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceTrimming]}" FontSize="12" FontWeight="SemiBold"
-                             Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding SilenceTrimmingEnabled, Mode=TwoWay}"
-                                OnContent="" OffContent="" Padding="0"/>
-                </Grid>
-
-                <c:WaveformTrimControl Height="44"
-                                       Track="{Binding CurrentTrack}"
-                                       PositionSeconds="{Binding PositionSeconds}"
-                                       SilenceTrimmingEnabled="{Binding SilenceTrimmingEnabled}"
-                                       IsDarkTheme="{Binding IsDarkTheme}"/>
-
-                <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}">
-                  <Run Text="{Binding Loc[SilenceSaved]}"/>
-                  <Run Text=" "/>
-                  <Run Text="{Binding CurrentTrimmedSummary}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
-                </TextBlock>
-              </StackPanel>
-            </Border>
-
-            <!-- Synced Lyrics Card (.lrc) when toggled -->
-            <Border Grid.Row="1" Grid.RowSpan="3" Classes="glassCard" Padding="14,13" Margin="0,0,0,14"
-                    IsVisible="{Binding ShowLyricsPanel}">
-              <Grid RowDefinitions="Auto,*">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                  <StackPanel Grid.Column="0">
-                    <TextBlock Text="Синхронные тексты (.lrc)" FontSize="12.5" FontWeight="SemiBold"
-                               Foreground="{DynamicResource PrimaryTextBrush}"/>
-                    <TextBlock Text="{Binding LyricsStatusText}" FontSize="10.5" TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0" Text="{Binding Loc[AutoLufsShort]}" FontSize="11.5"
+                                 Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoLufsEnabled, Mode=TwoWay}"
+                                    OnContent="" OffContent="" Padding="0"/>
+                    </Grid>
                   </StackPanel>
-                  <Button Grid.Column="1" Classes="glassPill" Padding="8,4" FontSize="10.5" Content="+ .lrc"
-                          Click="OnLoadLrcClick"/>
-                </Grid>
+                </Border>
 
-                <ListBox Grid.Row="1" Classes="cleanList" ItemsSource="{Binding LyricLines}"
-                         IsVisible="{Binding HasLyrics}">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="srv:LyricLine">
-                      <Button Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left"
-                              Padding="6,4" Cursor="Hand"
-                              Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
-                              CommandParameter="{Binding}">
-                        <Grid ColumnDefinitions="38,*">
-                          <TextBlock Grid.Column="0" Text="{Binding TimeFormatted}" FontSize="10"
-                                     Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
-                          <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap"
-                                     FontWeight="SemiBold"
-                                     Foreground="{DynamicResource PrimaryTextBrush}"/>
-                        </Grid>
-                      </Button>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </Grid>
-            </Border>
+                <!-- Card 2: Silence Trimming -->
+                <Border Classes="glassCard" Padding="12,10" IsVisible="{Binding !ShowLyricsPanel}">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0" Text="{Binding Loc[SilenceTrimming]}" FontSize="12" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding SilenceTrimmingEnabled, Mode=TwoWay}"
+                                    OnContent="" OffContent="" Padding="0"/>
+                    </Grid>
 
-            <Border Grid.Row="3" IsVisible="{Binding !ShowLyricsPanel}" />
+                    <c:WaveformTrimControl Height="36"
+                                           Track="{Binding CurrentTrack}"
+                                           PositionSeconds="{Binding PositionSeconds}"
+                                           SilenceTrimmingEnabled="{Binding SilenceTrimmingEnabled}"
+                                           IsDarkTheme="{Binding IsDarkTheme}"/>
 
-            <!-- Card 3: Floating Liquid Glass Mini-Player -->
-            <Border Grid.Row="4" Classes="glassCard" Padding="15,14">
-              <StackPanel Spacing="10">
+                    <TextBlock FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}">
+                      <Run Text="{Binding Loc[SilenceSaved]}"/>
+                      <Run Text=" "/>
+                      <Run Text="{Binding CurrentTrimmedSummary}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                    </TextBlock>
+                  </StackPanel>
+                </Border>
+
+                <!-- Synced Lyrics Card (.lrc) when toggled -->
+                <Border Classes="glassCard" Padding="12,10" MinHeight="220"
+                        IsVisible="{Binding ShowLyricsPanel}">
+                  <Grid RowDefinitions="Auto,*">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="Синхронные тексты (.lrc)" FontSize="12.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"/>
+                        <TextBlock Text="{Binding LyricsStatusText}" FontSize="10.5" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="glassPill" Padding="8,4" FontSize="10.5" Content="+ .lrc"
+                              Click="OnLoadLrcClick"/>
+                    </Grid>
+
+                    <ListBox Grid.Row="1" Classes="cleanList" ItemsSource="{Binding LyricLines}"
+                             IsVisible="{Binding HasLyrics}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="srv:LyricLine">
+                          <Button Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left"
+                                  Padding="6,4" Cursor="Hand"
+                                  Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).SeekToLyricCommand}"
+                                  CommandParameter="{Binding}">
+                            <Grid ColumnDefinitions="38,*">
+                              <TextBlock Grid.Column="0" Text="{Binding TimeFormatted}" FontSize="10"
+                                         Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" TextWrapping="Wrap"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            </Grid>
+                          </Button>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Card 3: Floating Liquid Glass Mini-Player (always pinned at bottom) -->
+            <Border Grid.Row="2" Classes="glassCard" Padding="13,11">
+              <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="46,*,Auto">
                   <Button Grid.Column="0" Classes="coverEditBtn" Width="46" Height="46"
                           Click="OnChangeCurrentTrackCoverClick"
