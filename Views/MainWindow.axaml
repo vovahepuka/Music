@@ -1548,13 +1548,14 @@
     </Border>
 
     <!-- FULLSCREEN NOW PLAYING PLAYER & SYNCED LYRICS (Apple Music / Cider style) -->
-    <Border Background="{DynamicResource AppBgBrush}" IsVisible="{Binding ShowFullscreenLyrics}" ClipToBounds="True">
+    <Border Background="{DynamicResource MainGlassBrush}" ZIndex="50"
+            IsVisible="{Binding ShowFullscreenLyrics}" ClipToBounds="True">
       <Panel>
         <!-- Ambient Blurred Cover Art Backdrop -->
         <Image Source="{Binding CurrentTrack.CoverPath, Converter={x:Static conv:CoverPathToBitmapConverter.Instance}}"
-               Stretch="UniformToFill" Opacity="0.22" IsHitTestVisible="False">
+               Stretch="UniformToFill" Opacity="0.24" IsHitTestVisible="False">
           <Image.Effect>
-            <BlurEffect Radius="64"/>
+            <BlurEffect Radius="72"/>
           </Image.Effect>
         </Image>
 
