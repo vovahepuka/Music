@@ -144,13 +144,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            // Update active lyric line
+            // Update active lyric line (respecting per-track offset synced from PC!)
             if (ShowLyrics && LyricLines.Count > 0)
             {
+                double effectivePos = PositionSeconds - CurrentTrack.LyricOffsetSeconds;
                 int activeIdx = -1;
                 for (int i = 0; i < LyricLines.Count; i++)
                 {
-                    if (LyricLines[i].TimeSeconds <= PositionSeconds + 0.15) activeIdx = i;
+                    if (LyricLines[i].TimeSeconds <= effectivePos) activeIdx = i;
                     else break;
                 }
                 for (int i = 0; i < LyricLines.Count; i++)
@@ -583,6 +584,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         t.IntegratedLufs = cat.IntegratedLufs;
                         t.TrimStartSeconds = cat.TrimStartSeconds;
                         t.TrimEndSeconds = cat.TrimEndSeconds;
+                        t.LyricOffsetSeconds = cat.LyricOffsetSeconds;
                     }
                 }
                 OnPropertyChanged(nameof(CurrentLufsBadge));

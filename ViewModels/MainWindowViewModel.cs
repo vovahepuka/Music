@@ -370,6 +370,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (CurrentTrack is not null)
         {
             DurationSeconds = CurrentTrack.DurationSeconds;
+            _lyricOffsetSeconds = CurrentTrack.LyricOffsetSeconds;
+            OnPropertyChanged(nameof(LyricOffsetSeconds));
+            OnPropertyChanged(nameof(LyricOffsetText));
+            LoadLyricsForTrack(CurrentTrack);
             CurrentTrack.IsCurrent = true;
         }
 
@@ -1415,7 +1419,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ToggleLyricsPanel() => ShowLyricsPanel = !ShowLyricsPanel;
 
     [RelayCommand]
-    private void ToggleFullscreenLyrics() => ShowFullscreenLyrics = !ShowFullscreenLyrics;
+    private void ToggleFullscreenLyrics()
+    {
+        ShowFullscreenLyrics = !ShowFullscreenLyrics;
+        if (ShowFullscreenLyrics && CurrentTrack is not null && LyricLines.Count == 0)
+            LoadLyricsForTrack(CurrentTrack);
+    }
 
     [RelayCommand]
     private async Task FetchLyricsOnlineAsync()
@@ -1572,8 +1581,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnLyricOffsetSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(LyricOffsetText));
-        Settings.LyricOffsetSeconds = value;
-        _persistence.ScheduleSaveSettings(Settings);
+        if (CurrentTrack is not null)
+        {
+            CurrentTrack.LyricOffsetSeconds = value;
+            _persistence.ScheduleSaveLibrary(AllTracks);
+        }
         UpdateActiveLyricLine(PositionSeconds);
     }
 
@@ -1608,6 +1620,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LyricsStatusText = IsRussian ? "Выберите трек" : "Select a track";
             return;
         }
+
+        // Sync per-track lyric offset into the UI slider/buttons
+        _lyricOffsetSeconds = track.LyricOffsetSeconds;
+        OnPropertyChanged(nameof(LyricOffsetSeconds));
+        OnPropertyChanged(nameof(LyricOffsetText));
 
         string? lrc = LyricsService.FindSidecarLrcPath(track.FilePath);
         if (lrc is null)

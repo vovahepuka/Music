@@ -78,6 +78,9 @@ public partial class TrackItem : ObservableObject
     private double _energyScore = 0.5;
 
     [ObservableProperty]
+    private double _lyricOffsetSeconds;
+
+    [ObservableProperty]
     [property: JsonIgnore]
     private bool _isPlaying;
 

@@ -26,7 +26,8 @@ public sealed record TelegramCatalogTrack(
     string? CoverFileName = null,
     double IntegratedLufs = -14.0,
     double TrimStartSeconds = 0.0,
-    double TrimEndSeconds = 0.0);
+    double TrimEndSeconds = 0.0,
+    double LyricOffsetSeconds = 0.0);
 
 public sealed record TelegramLibraryCatalog(
     DateTime UpdatedUtc,
@@ -589,7 +590,8 @@ public sealed class TelegramSyncService
                     catalogTrack = new TelegramCatalogTrack(
                         info.Name, track.Title, track.Artist, fileId, info.Length,
                         coverFileId, coverFileName,
-                        track.IntegratedLufs, track.TrimStartSeconds, track.TrimEndSeconds);
+                        track.IntegratedLufs, track.TrimStartSeconds, track.TrimEndSeconds,
+                        track.LyricOffsetSeconds);
                     UpsertLocalCatalogTrack(catalogTrack);
                 }
             }
